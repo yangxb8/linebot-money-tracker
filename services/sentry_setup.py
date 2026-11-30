@@ -8,6 +8,40 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
+# Roughly matches former send_default_pii=False under sentry-sdk 3.x data_collection.
+_DATA_COLLECTION_NO_DEFAULT_PII = {
+    'user_info': False,
+    'http_bodies': [],
+    'graphql': {
+        'document': False,
+        'variables': False,
+    },
+    'gen_ai': {
+        'inputs': False,
+        'outputs': False,
+    },
+    'mcp': {
+        'inputs': False,
+        'outputs': False,
+    },
+    'database_query_data': False,
+    'queues': False,
+    'http_headers': {
+        'request': {
+            'mode': 'denylist',
+            'terms': ['forwarded', '-ip', 'remote-', 'via', '-user'],
+        },
+    },
+    'cookies': {
+        'mode': 'denylist',
+        'terms': ['forwarded', '-ip', 'remote-', 'via', '-user'],
+    },
+    'url_query_params': {
+        'mode': 'denylist',
+        'terms': ['forwarded', '-ip', 'remote-', 'via', '-user'],
+    },
+}
+
 
 def init_sentry(*, environment: Optional[str] = None) -> bool:
     """Initialize Sentry when ``SENTRY_DSN`` is set.
@@ -30,13 +64,15 @@ def init_sentry(*, environment: Optional[str] = None) -> bool:
     sentry_sdk.init(
         dsn=dsn,
         environment=env or None,
-        enable_logs=False,
         traces_sample_rate=traces_sample_rate,
-        send_default_pii=False,
+        data_collection=_DATA_COLLECTION_NO_DEFAULT_PII,
         integrations=[
             LoggingIntegration(
-                level=logging.ERROR,
+                # 3.x: breadcrumb_level (was level); level=None disables structured logs
+                # (replaces removed enable_logs=False).
+                breadcrumb_level=logging.ERROR,
                 event_level=logging.ERROR,
+                level=None,
             ),
         ],
     )

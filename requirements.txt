@@ -2,7 +2,7 @@ line-bot-sdk
 fastapi
 google-genai
 uvicorn[standard]
-sentry-sdk[fastapi]
+sentry-sdk>=3.0.1,<4
 pytest
 pytest-asyncio
 Pillow
