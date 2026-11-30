@@ -11,6 +11,7 @@ from services.message_context import BotReply, MessageContext, ReportImagePayloa
 from services.message_handler import process_text_message
 from services.monthly_report_period import ReportPeriod
 from services.monthly_report_repository import clear_memory_store
+from services.monthly_report_visual import VisualResult
 from services.tenant_context import TenantContext
 from tests.functional.bot.conftest import assert_callback_ok, post_signed
 from tests.functional.bot.helpers.webhook_events import text_message_event, webhook_body
@@ -88,7 +89,10 @@ async def test_monthly_report_ask_no_expense_or_wish_side_effects():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='On track.'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nreport', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nreport',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',
@@ -125,7 +129,10 @@ async def test_monthly_report_group_ledger_period_default():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='No budget.'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\ng', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\ng',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',
@@ -234,7 +241,10 @@ async def test_tip_on_first_message_not_on_second_and_report_precedence():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='x'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\n', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\n',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',
@@ -275,11 +285,14 @@ async def test_budgeted_vs_no_budget_snapshot_paths():
             'services.monthly_report.build_budget_snapshot', return_value=snapshot
         ), patch(
             'services.monthly_report.generate_insight_text',
-            AsyncMock(side_effect=lambda lang, snap, label, g: (
+            AsyncMock(side_effect=lambda lang, snap, label, g, fact_pack=None: (
                 'Over total budget' if snap.get('has_any_budget') else 'No budget set'
             )),
         ), patch(
-            'services.monthly_report.render_report_png',
+            'services.monthly_report.generate_report_visual',
+            AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nx', source='fallback')),
+        ), patch(
+            'services.monthly_report.render_base_report_png',
             return_value=b'\x89PNG\r\n\x1a\nx',
         ), patch(
             'services.monthly_report.resolve_persona_for_tenant',
@@ -328,7 +341,10 @@ async def test_style_fingerprint_refresh_when_persona_changes():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='new insight'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nnew', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nnew',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',
