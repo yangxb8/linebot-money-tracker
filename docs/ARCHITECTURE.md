@@ -333,9 +333,9 @@ sequenceDiagram
     B->>U: in-progress / ask-again text
   else missing or stale fingerprint
     B->>DB: upsert preparing
-    B->>B: snapshot + insight + Pillow PNG (~8s same-turn budget)
-    B->>S: upload PNG
-    B->>DB: mark ready (snapshot_json, insight_text, fingerprints)
+    B->>B: snapshot → fact pack → insight → CJK base PNG → Gemini image restyle (~8s same-turn; ask-again if slow)
+    B->>S: upload PNG (LLM visual or base fallback)
+    B->>DB: mark ready (snapshot_json + fact_pack/visual provenance, insight_text, fingerprints)
     alt ready within budget
       B->>U: caption + ImageMessage
     else still running
@@ -405,6 +405,7 @@ flowchart TD
 | **Pace-ahead opt-in per category** | Overspend always shown (LINE + web). “Spending too fast” only when `category_nodes.pace_warning_enabled` is on (default off) — LINE bot replies and web dashboard/budget badges. Total budget has no pace-ahead toggle — overspend only. |
 | **Wish list ≠ expense until execute/confirm** | Intent to buy is a separate lifecycle; budget impact is hypothetical until purchase. |
 | **Monthly report = lazy artifact + LINE image** | Reports are prepared on ask (not cron), fingerprinted for refresh, stored in private Storage, and delivered as caption + `ImageMessage` (signed URL). Same-turn wait ~8s then ask-again; tip is text-only and does not prepare. |
+| **Monthly report numbers scripted; visual LLM** | A localized Fact Pack owns whole-yen amounts and labels. Pillow renders a CJK-capable base PNG; Gemini native image models (`gemini-3-pro-image` first) restyle for persona. Validate digits or fall back to the base PNG—never invent totals. |
 | **Persona/i18n via settings + contextvars** | Web configures behavior; bot resolves effective settings (shared ledger → personal fallback → defaults) and scopes persona for the request. |
 | **Metered Gemini wrapper** | Quotas and pooling live next to the LLM client so every call path is covered. |
 | **Backend-only tables locked from JWT roles** | Confirmation/usage/memory tables are bot infrastructure, not dashboard features. |

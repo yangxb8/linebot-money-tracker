@@ -88,8 +88,9 @@ def compute_style_fingerprint(
     persona_preset: str,
     emoji_level: int,
     custom_text: str = '',
+    visual_pipeline_version: str = 'report_visual_v1',
 ) -> str:
-    raw = f'{language}|{persona_preset}|{emoji_level}|{custom_text}'
+    raw = f'{language}|{persona_preset}|{emoji_level}|{custom_text}|{visual_pipeline_version}'
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 

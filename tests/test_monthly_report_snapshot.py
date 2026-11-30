@@ -8,6 +8,8 @@ from unittest.mock import patch
 from services.monthly_report_period import ReportPeriod
 from services.monthly_report_snapshot import (
     MAX_WORST_VARIANCE,
+    _category_name,
+    _pick_localized_name,
     build_budget_snapshot,
 )
 from services.tenant_context import TenantContext
@@ -91,3 +93,41 @@ def test_overspend_severity_high_when_total_over():
     ):
         snap = build_budget_snapshot(TenantContext.personal('U1'), _period())
     assert snap['overspend_severity'] == 'high'
+
+
+def test_pick_localized_name_prefers_language():
+    row = {'name_ja': '食費', 'name_en': 'Food', 'code': 'food'}
+    assert _pick_localized_name(row, 'ja') == '食費'
+    assert _pick_localized_name(row, 'en') == 'Food'
+
+
+def test_category_name_never_returns_uuid_when_client_missing():
+    uuid = '44796e1e-aaaa-bbbb-cccc-ddddeeee0001'
+    assert _category_name(None, uuid, language='ja') == 'カテゴリ'
+    assert _category_name(None, 'food', language='en') == 'food'
+
+
+def test_category_name_uses_db_row_language():
+    client = type('C', (), {})()
+
+    class _Resp:
+        data = {'name_ja': '交通', 'name_en': 'Transport', 'code': 'transport'}
+
+    class _Exec:
+        def execute(self):
+            return _Resp()
+
+    class _Eq:
+        def eq(self, *_a, **_k):
+            return self
+
+        def maybe_single(self):
+            return _Exec()
+
+    class _Select:
+        def select(self, *_a, **_k):
+            return _Eq()
+
+    client.table = lambda *_a, **_k: _Select()
+    assert _category_name(client, 'node-1', language='en') == 'Transport'
+    assert _category_name(client, 'node-1', language='ja') == '交通'

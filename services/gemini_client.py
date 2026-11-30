@@ -22,10 +22,25 @@ GEMINI_GENERAL_MODEL_FALLBACK_CHAIN: Tuple[str, ...] = (
 )
 # Receipt vision uses the same capacity/quota fallback chain (starts at 3.5 flash).
 GEMINI_RECEIPT_IMAGE_MODEL_FALLBACK_CHAIN = GEMINI_GENERAL_MODEL_FALLBACK_CHAIN
+# Native image generation / restyle (monthly report). Quality-first; not text models.
+GEMINI_IMAGE_MODEL_FALLBACK_CHAIN: Tuple[str, ...] = (
+    'gemini-3-pro-image',
+    'gemini-nano-banana-2.1',
+    'gemini-3.1-flash-image',
+    'gemini-2.5-flash-image',
+)
 # Same-model retries before advancing (total attempts = this + 1). Keep low so
 # 503 high-demand fails over to the next model quickly instead of hammering one.
 GEMINI_MAX_RETRIES = 1
 SERVER_RETRYABLE_STATUS_CODES = frozenset({500, 502, 503, 504})
+
+
+def _env_image_model_chain() -> Tuple[str, ...]:
+    raw = os.getenv('GEMINI_IMAGE_MODEL_CHAIN', '').strip()
+    if not raw:
+        return GEMINI_IMAGE_MODEL_FALLBACK_CHAIN
+    parts = tuple(p.strip() for p in raw.split(',') if p.strip())
+    return parts or GEMINI_IMAGE_MODEL_FALLBACK_CHAIN
 
 
 class GeminiUsageLimitError(RuntimeError):
@@ -318,3 +333,117 @@ class GeminiClient:
             context=context,
             models=GEMINI_GENERAL_MODEL_FALLBACK_CHAIN,
         )
+
+    async def generate_or_restyle_image(
+        self,
+        *,
+        prompt: str,
+        reference_image_png: Optional[bytes] = None,
+        models: Optional[Sequence[str]] = None,
+    ) -> Tuple[bytes, str]:
+        """Generate/restyle an image; returns (png_bytes, model_id)."""
+        if not prompt or not prompt.strip():
+            raise ValueError('Prompt cannot be empty.')
+
+        model_chain = tuple(models) if models else _env_image_model_chain()
+        contents: Any
+        if reference_image_png:
+            contents = [
+                types.Part.from_bytes(data=reference_image_png, mime_type='image/png'),
+                prompt.strip(),
+            ]
+        else:
+            contents = prompt.strip()
+
+        config = types.GenerateContentConfig(
+            response_modalities=['IMAGE', 'TEXT'],
+        )
+        last_exc: Optional[Exception] = None
+
+        for model_index, resolved_model in enumerate(model_chain):
+            max_attempts = GEMINI_MAX_RETRIES + 1
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    response = await asyncio.to_thread(
+                        self.client.models.generate_content,
+                        model=resolved_model,
+                        contents=contents,
+                        config=config,
+                    )
+                    png = _extract_image_bytes(response)
+                    if not png:
+                        raise RuntimeError('Gemini returned no image bytes.')
+                    logger.info(
+                        'Gemini image ok model=%s bytes=%d attempt=%d',
+                        resolved_model,
+                        len(png),
+                        attempt,
+                    )
+                    return png, resolved_model
+                except Exception as exc:
+                    last_exc = exc
+                    if _is_quota_error(exc) or _is_model_unavailable_error(exc):
+                        logger.warning(
+                            'Gemini image model skip model=%s: %s',
+                            resolved_model,
+                            exc,
+                        )
+                        break
+                    if _is_retryable_server_error(exc) and attempt < max_attempts:
+                        delay = _retry_delay_seconds(attempt)
+                        logger.warning(
+                            'Gemini image retry model=%s attempt=%d: %s; sleep %.1fs',
+                            resolved_model,
+                            attempt,
+                            exc,
+                            delay,
+                        )
+                        await asyncio.sleep(delay)
+                        continue
+                    if _is_retryable_server_error(exc):
+                        break
+                    logger.exception('Gemini image generation failed model=%s', resolved_model)
+                    raise RuntimeError('Unable to generate image from Gemini API') from exc
+
+        if last_exc is not None and _is_quota_error(last_exc):
+            raise GeminiUsageLimitError(
+                f'Gemini image usage limit reached after trying {len(model_chain)} model(s)'
+            ) from last_exc
+        raise RuntimeError('Unable to generate image from Gemini API') from last_exc
+
+
+def _extract_image_bytes(response: Any) -> Optional[bytes]:
+    """Pull first inline image payload from a generate_content response."""
+    try:
+        parts = getattr(response, 'parts', None)
+        if parts:
+            for part in parts:
+                inline = getattr(part, 'inline_data', None)
+                if inline is None:
+                    continue
+                data = getattr(inline, 'data', None)
+                if not data:
+                    continue
+                if isinstance(data, bytes):
+                    return data
+                import base64
+
+                if isinstance(data, str):
+                    return base64.b64decode(data)
+        # Fallback: candidates[].content.parts
+        for candidate in getattr(response, 'candidates', None) or []:
+            content = getattr(candidate, 'content', None)
+            for part in getattr(content, 'parts', None) or []:
+                inline = getattr(part, 'inline_data', None)
+                if inline is None:
+                    continue
+                data = getattr(inline, 'data', None)
+                if isinstance(data, bytes):
+                    return data
+                if isinstance(data, str):
+                    import base64
+
+                    return base64.b64decode(data)
+    except Exception:
+        logger.exception('Failed extracting image bytes from Gemini response')
+    return None

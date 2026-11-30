@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
@@ -11,6 +12,7 @@ from services.budget_pace import (
     compute_budget_health,
     fetch_budget_summary,
 )
+from services.confirmation_i18n import t
 from services.monthly_report_period import ReportPeriod
 from services.supabase_client import get_supabase_client, is_supabase_configured
 from services.tenant_context import TenantContext
@@ -18,6 +20,9 @@ from services.tenant_context import TenantContext
 logger = logging.getLogger(__name__)
 
 MAX_WORST_VARIANCE = 3
+_UUIDish_RE = re.compile(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+)
 
 
 def _dec(value: Any) -> Decimal:
@@ -27,9 +32,47 @@ def _dec(value: Any) -> Decimal:
         return Decimal('0')
 
 
-def _category_name(client: Any, node_id: Optional[str]) -> str:
+def _looks_like_id(value: str) -> bool:
+    text = (value or '').strip()
+    if not text:
+        return True
+    if _UUIDish_RE.match(text):
+        return True
+    # Truncated UUID prefixes like "44796e1e-a"
+    if re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]$', text):
+        return True
+    return False
+
+
+def _pick_localized_name(row: Dict[str, Any], language: str) -> Optional[str]:
+    lang = (language or 'ja').lower()
+    name_ja = (row.get('name_ja') or '').strip() or None
+    name_en = (row.get('name_en') or '').strip() or None
+    code = (row.get('code') or '').strip() or None
+    if lang.startswith('ja'):
+        order = (name_ja, name_en, code)
+    elif lang.startswith('en'):
+        order = (name_en, name_ja, code)
+    else:
+        order = (name_en, name_ja, code)
+    for candidate in order:
+        if candidate and not _looks_like_id(candidate):
+            return candidate
+    return None
+
+
+def _category_name(
+    client: Any,
+    node_id: Optional[str],
+    language: str = 'ja',
+) -> str:
+    generic = t(language, 'monthly_report_category_generic')
     if not node_id:
-        return 'Category'
+        return generic
+    raw_id = str(node_id)
+    if client is None:
+        # Human-readable codes (food, transport) are fine; UUIDs are not.
+        return raw_id if not _looks_like_id(raw_id) else generic
     try:
         response = (
             client.table('category_nodes')
@@ -39,9 +82,12 @@ def _category_name(client: Any, node_id: Optional[str]) -> str:
             .execute()
         )
         row = response.data or {}
-        return str(row.get('name_ja') or row.get('name_en') or row.get('code') or node_id)
+        picked = _pick_localized_name(row, language)
+        if picked:
+            return picked
     except Exception:
-        return str(node_id)
+        logger.exception('category name lookup failed for %s', node_id)
+    return generic if _looks_like_id(raw_id) else raw_id
 
 
 def _bucket_key(level: str, category_node_id: Optional[str]) -> str:
@@ -66,11 +112,12 @@ def build_budget_snapshot(
     tenant: TenantContext,
     period: ReportPeriod,
     currency: str = 'JPY',
+    language: str = 'ja',
 ) -> Dict[str, Any]:
     """Build snapshot_json: total + ≤3 worst-variance categories."""
     summary = fetch_budget_summary(tenant, period.period_start, currency=currency)
     if not summary or not summary.get('has_any_limit'):
-        return _spending_fallback_snapshot(tenant, period, currency)
+        return _spending_fallback_snapshot(tenant, period, currency, language=language)
 
     budgets = summary.get('budgets') or []
     spent_by_bucket = summary.get('spent_by_bucket') or {}
@@ -100,7 +147,7 @@ def build_budget_snapshot(
         spent = _dec(spent_by_bucket.get(_bucket_key(level, node_id), 0))
         overshoot = spent - limit
         pace = _pace_ratio(spent, limit, elapsed, days)
-        name = _category_name(client, str(node_id) if node_id else None) if client else str(node_id)
+        name = _category_name(client, str(node_id) if node_id else None, language=language)
         category_candidates.append(
             {
                 'category_node_id': str(node_id) if node_id else None,
@@ -174,6 +221,7 @@ def _spending_fallback_snapshot(
     tenant: TenantContext,
     period: ReportPeriod,
     currency: str,
+    language: str = 'ja',
 ) -> Dict[str, Any]:
     """No applicable budget: spending summary only."""
     spent_total = 0.0
@@ -201,7 +249,7 @@ def _spending_fallback_snapshot(
                 by_cat[str(cat)] = by_cat.get(str(cat), 0.0) + amount
             if by_cat:
                 cat_id = max(by_cat.items(), key=lambda kv: (kv[1], kv[0]))[0]
-                top = {'id': cat_id, 'name': _category_name(client, cat_id)}
+                top = {'id': cat_id, 'name': _category_name(client, cat_id, language=language)}
         except Exception:
             logger.exception('spending fallback snapshot failed')
 

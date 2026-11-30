@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from services.message_context import MessageContext
+from services.monthly_report_visual import VisualResult
 from services.monthly_report import SAME_TURN_BUDGET_SECONDS, handle_monthly_report_ask
 from services.monthly_report_period import ReportPeriod
 from services.monthly_report_repository import (
@@ -64,7 +65,10 @@ async def test_same_turn_ready_delivers_image():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='Insight'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfake', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nfake',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',
@@ -192,7 +196,10 @@ async def test_fingerprint_stale_triggers_refresh():
         'services.monthly_report.generate_insight_text',
         AsyncMock(return_value='Fresh'),
     ), patch(
-        'services.monthly_report.render_report_png',
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfresh', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nfresh',
     ), patch(
         'services.monthly_report.resolve_persona_for_tenant',

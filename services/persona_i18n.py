@@ -105,6 +105,11 @@ JUDY_HOPPS_STRINGS: Dict[str, Dict[str, str]] = {
         'monthly_report_caption': '🐰 {period} のレポートだよ ✨',
         'monthly_report_future': '🐰 現在または過去の期間のレポートだけ対応してるよ。',
         'monthly_report_title': '月次レポート',
+        'monthly_report_chart_budget_vs_actual': '予算（枠） vs 実績（塗り）',
+        'monthly_report_insights_heading': 'インサイト',
+        'monthly_report_chart_spend': '支出',
+        'monthly_report_chart_total': '合計',
+        'monthly_report_category_generic': 'カテゴリ',
     },
     'en': {
         'header': '🐰✨ Expenses I spotted:',
@@ -202,6 +207,11 @@ JUDY_HOPPS_STRINGS: Dict[str, Dict[str, str]] = {
         'monthly_report_caption': "🐰 Here's your report for {period} ✨",
         'monthly_report_future': '🐰 I can only report on the current or past periods.',
         'monthly_report_title': 'Monthly Report',
+        'monthly_report_chart_budget_vs_actual': 'Budget (outline) vs Actual (fill)',
+        'monthly_report_insights_heading': 'Insights',
+        'monthly_report_chart_spend': 'Spend',
+        'monthly_report_chart_total': 'Total',
+        'monthly_report_category_generic': 'Category',
     },
     'zh': {
         'header': '🐰✨ 检测到的支出:',
@@ -288,6 +298,11 @@ JUDY_HOPPS_STRINGS: Dict[str, Dict[str, str]] = {
         'monthly_report_caption': '🐰 这是你的 {period} 报告 ✨',
         'monthly_report_future': '🐰 只能查询当前或过去的周期报告。',
         'monthly_report_title': '月度报告',
+        'monthly_report_chart_budget_vs_actual': '预算（框） vs 实际（填）',
+        'monthly_report_insights_heading': '洞察',
+        'monthly_report_chart_spend': '支出',
+        'monthly_report_chart_total': '合计',
+        'monthly_report_category_generic': '类别',
     },
 }
 
