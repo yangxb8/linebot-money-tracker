@@ -1,4 +1,4 @@
-"""Environment-driven free-tier usage limits."""
+"""Environment-driven free/paid usage limits."""
 
 from __future__ import annotations
 
@@ -37,3 +37,24 @@ def get_free_tier_limits() -> UsageTierLimits:
         max_text_words=_int_env('USAGE_MAX_TEXT_WORDS', 1000),
         max_image_bytes=_int_env('USAGE_MAX_IMAGE_BYTES', 10 * 1024 * 1024),
     )
+
+
+def get_paid_tier_limits() -> UsageTierLimits:
+    """High defaults for developer/ops testing (not a sold billing plan)."""
+    free = get_free_tier_limits()
+    return UsageTierLimits(
+        tier='paid',
+        monthly_total=_int_env('USAGE_TIER_PAID_MONTHLY_TOTAL', 10000),
+        monthly_receipt_analyses=_int_env('USAGE_TIER_PAID_RECEIPT_MONTHLY', 5000),
+        rate_per_minute=_int_env('USAGE_TIER_PAID_RATE_LIMIT_PER_MINUTE', free.rate_per_minute),
+        rate_per_day=_int_env('USAGE_TIER_PAID_RATE_LIMIT_PER_DAY', free.rate_per_day),
+        max_text_words=_int_env('USAGE_TIER_PAID_MAX_TEXT_WORDS', free.max_text_words),
+        max_image_bytes=_int_env('USAGE_TIER_PAID_MAX_IMAGE_BYTES', free.max_image_bytes),
+    )
+
+
+def get_limits_for_tier(tier: str) -> UsageTierLimits:
+    normalized = str(tier or 'free').strip().lower()
+    if normalized == 'paid':
+        return get_paid_tier_limits()
+    return get_free_tier_limits()

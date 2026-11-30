@@ -346,6 +346,50 @@ def _row_to_record(row: Dict[str, Any], png: Optional[bytes] = None) -> Artifact
     )
 
 
+def delete_artifact(
+    tenant: TenantContext,
+    period_start: date,
+) -> bool:
+    """
+    Delete stored monthly report for ledger/period.
+
+    Returns True if a row/memory entry was removed, False if nothing existed.
+    Does not delete monthly_report_tips.
+    """
+    mem_key = _artifact_key(tenant, period_start)
+    existing = get_artifact(tenant, period_start)
+    if existing is None and mem_key not in _MEMORY_ARTIFACTS:
+        return False
+
+    storage_path = existing.storage_path if existing else None
+    if mem_key in _MEMORY_ARTIFACTS and not storage_path:
+        storage_path = _MEMORY_ARTIFACTS[mem_key].get('storage_path')
+
+    if storage_path and not str(storage_path).startswith('memory:') and is_supabase_configured():
+        try:
+            client = get_supabase_client()
+            client.storage.from_(BUCKET).remove([storage_path])
+        except Exception:
+            logger.exception('storage remove failed path=%s', storage_path)
+
+    _MEMORY_ARTIFACTS.pop(mem_key, None)
+    _MEMORY_BLOBS.pop(mem_key, None)
+
+    if is_supabase_configured():
+        try:
+            client = get_supabase_client()
+            client.table('monthly_report_artifacts').delete().eq(
+                'tenant_type', tenant.tenant_type
+            ).eq('tenant_id', tenant.tenant_id).eq(
+                'period_start', period_start.isoformat()
+            ).execute()
+        except Exception:
+            logger.exception('delete_artifact failed')
+            raise
+
+    return True
+
+
 def clear_memory_store() -> None:
     """Test helper."""
     _MEMORY_ARTIFACTS.clear()

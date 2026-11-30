@@ -10,7 +10,8 @@ from enum import Enum
 from typing import Optional
 
 from services.tenant_context import TenantContext
-from services.usage_config import get_free_tier_limits
+from services.line_user_profile_repository import get_usage_tier
+from services.usage_config import get_free_tier_limits, get_limits_for_tier
 from services.usage_limit_i18n import usage_limit_message
 from services.usage_metering import UsageBillingContext
 from services.usage_repository import (
@@ -61,7 +62,7 @@ def check_payload_image(image_bytes: bytes) -> Optional[LimitDenyReason]:
 def check_sender_rate_limits(sender_line_user_id: str) -> Optional[LimitDenyReason]:
     if not is_usage_tracking_enabled():
         return None
-    limits = get_free_tier_limits()
+    limits = get_limits_for_tier(get_usage_tier(sender_line_user_id))
     try:
         minute_count = count_sender_messages_in_window(sender_line_user_id, window_seconds=60)
         if minute_count >= limits.rate_per_minute:

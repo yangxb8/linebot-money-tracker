@@ -10,7 +10,8 @@ from typing import List, Optional
 
 from services.supabase_client import get_supabase_client, is_supabase_configured
 from services.tenant_context import TenantContext
-from services.usage_config import LIFETIME_BUCKET, get_free_tier_limits
+from services.line_user_profile_repository import get_usage_tier
+from services.usage_config import LIFETIME_BUCKET, get_limits_for_tier
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def get_user_usage_snapshot(line_user_id: str) -> UserUsageSnapshot:
 
 
 def has_quota_headroom(line_user_id: str, *, needs_receipt: bool) -> bool:
-    limits = get_free_tier_limits()
+    limits = get_limits_for_tier(get_usage_tier(line_user_id))
     snap = get_user_usage_snapshot(line_user_id)
     if snap.month_invocations >= limits.monthly_total:
         return False
@@ -252,7 +253,7 @@ def record_llm_usage(
 
     is_receipt = operation_type == 'receipt_analysis'
     month = current_jst_year_month()
-    limits = get_free_tier_limits()
+    limits = get_limits_for_tier(get_usage_tier(charged_line_user_id))
 
     try:
         client = get_supabase_client()

@@ -25,10 +25,10 @@
 
 **Purpose**: Scaffold web/bot modules, types, and i18n keys for Developer Settings
 
-- [ ] T001 Create `web/src/lib/developer/types.ts` with `DeveloperProfile`, `UsageTier` (`free` | `paid`), and monthly-report list item types matching `contracts/developer-settings-api.md`
-- [ ] T002 [P] Add stub `web/src/lib/developer/server.ts` and `web/src/lib/developer/client.ts` exporting `requireDeveloper` / `fetchDeveloperMe` / `setDeveloperTier` / monthly-report helpers (signatures only)
-- [ ] T003 [P] Add Developer Settings i18n keys (menu label/hint, page title, tier labels, delete confirm/empty states) for `ja` / `en` / `zh` in `web/src/lib/i18n/messages.ts`
-- [ ] T004 [P] Create stub `services/line_user_profile_repository.py` with `get_profile`, `upsert_usage_tier`, `is_developer` helpers (in-memory test store pattern consistent with other repositories)
+- [X] T001 Create `web/src/lib/developer/types.ts` with `DeveloperProfile`, `UsageTier` (`free` | `paid`), and monthly-report list item types matching `contracts/developer-settings-api.md`
+- [X] T002 [P] Add stub `web/src/lib/developer/server.ts` and `web/src/lib/developer/client.ts` exporting `requireDeveloper` / `fetchDeveloperMe` / `setDeveloperTier` / monthly-report helpers (signatures only)
+- [X] T003 [P] Add Developer Settings i18n keys (menu label/hint, page title, tier labels, delete confirm/empty states) for `ja` / `en` / `zh` in `web/src/lib/i18n/messages.ts`
+- [X] T004 [P] Create stub `services/line_user_profile_repository.py` with `get_profile`, `upsert_usage_tier`, `is_developer` helpers (in-memory test store pattern consistent with other repositories)
 
 ---
 
@@ -40,11 +40,11 @@
 
 **Maps to**: User Story 4 (DB-patch-only grant + seed existing LINE users)
 
-- [ ] T005 Add migration `supabase/migrations/YYYYMMDDHHMMSS_line_user_profiles_developer.sql` creating `line_user_profiles` (`line_user_id`, `is_developer`, `usage_tier`, timestamps, CHECK on tier) per `contracts/supabase-schema-delta.md` and `data-model.md`
-- [ ] T006 Extend the same migration with REVOKE from `anon`/`authenticated`, service_role grants, and UNION DISTINCT seed setting `is_developer=true` for known LINE users (`line_auth_identities`, `tenant_chat_members`, `user_usage_summary`, `user_language_preferences`, expenses sender columns as available)
-- [ ] T007 Implement profile repository read/write against Supabase + memory store in `services/line_user_profile_repository.py` (default missing row ⇒ not developer, `usage_tier=free`)
-- [ ] T008 Implement `requireSettingsUser`-style helpers in `web/src/lib/developer/server.ts`: resolve session LINE user, load profile via admin client, `requireDeveloper()` for mutating routes, `getDeveloperMe()` for gate
-- [ ] T009 [P] Document ops grant/revoke SQL in `specs/024-developer-powers/quickstart.md` matching the live table (if drift from draft)
+- [X] T005 Add migration `supabase/migrations/YYYYMMDDHHMMSS_line_user_profiles_developer.sql` creating `line_user_profiles` (`line_user_id`, `is_developer`, `usage_tier`, timestamps, CHECK on tier) per `contracts/supabase-schema-delta.md` and `data-model.md`
+- [X] T006 Extend the same migration with REVOKE from `anon`/`authenticated`, service_role grants, and UNION DISTINCT seed setting `is_developer=true` for known LINE users (`line_auth_identities`, `tenant_chat_members`, `user_usage_summary`, `user_language_preferences`, expenses sender columns as available)
+- [X] T007 Implement profile repository read/write against Supabase + memory store in `services/line_user_profile_repository.py` (default missing row ⇒ not developer, `usage_tier=free`)
+- [X] T008 Implement `requireSettingsUser`-style helpers in `web/src/lib/developer/server.ts`: resolve session LINE user, load profile via admin client, `requireDeveloper()` for mutating routes, `getDeveloperMe()` for gate
+- [X] T009 [P] Document ops grant/revoke SQL in `specs/024-developer-powers/quickstart.md` matching the live table (if drift from draft)
 
 **Checkpoint**: Profiles table exists; seeded users are developers; web/bot can read `is_developer` / `usage_tier` — story work can proceed
 
@@ -60,16 +60,16 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T010 [P] [US1] Add failing functional tests for `GET /api/developer/me` in `web/src/app/api/developer/me/me.functional.test.ts` (200 with `isDeveloper` true/false; 401 unauthenticated)
-- [ ] T011 [P] [US1] Add failing SettingsMenu / developer gate test (or thin component test) asserting Developer link renders only when `isDeveloper` in `web/src/components/settings/SettingsMenu.test.tsx` (or adjacent `*.test.tsx`)
+- [X] T010 [P] [US1] Add failing functional tests for `GET /api/developer/me` in `web/src/app/api/developer/me/me.functional.test.ts` (200 with `isDeveloper` true/false; 401 unauthenticated)
+- [X] T011 [P] [US1] Add failing SettingsMenu / developer gate test (or thin component test) asserting Developer link renders only when `isDeveloper` in `web/src/components/settings/SettingsMenu.test.tsx` (or adjacent `*.test.tsx`)
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] Implement `GET` handler in `web/src/app/api/developer/me/route.ts` per `contracts/developer-settings-api.md`
-- [ ] T013 [US1] Wire conditional Developer item in `web/src/components/settings/SettingsMenu.tsx` using `web/src/lib/developer/client.ts` (`fetchDeveloperMe`)
-- [ ] T014 [US1] Add page shell `web/src/app/(app)/settings/developer/page.tsx` + `web/src/components/settings/DeveloperSettings.tsx` (placeholder panels; deny/redirect UX if not developer)
-- [ ] T015 [P] [US1] Add AppShell / drawer title key for `/settings/developer` in `web/src/components/AppShell.tsx` (and related nav helpers if needed)
-- [ ] T016 [US1] Run `cd web && npm test` for US1 developer gate tests and fix until green
+- [X] T012 [US1] Implement `GET` handler in `web/src/app/api/developer/me/route.ts` per `contracts/developer-settings-api.md`
+- [X] T013 [US1] Wire conditional Developer item in `web/src/components/settings/SettingsMenu.tsx` using `web/src/lib/developer/client.ts` (`fetchDeveloperMe`)
+- [X] T014 [US1] Add page shell `web/src/app/(app)/settings/developer/page.tsx` + `web/src/components/settings/DeveloperSettings.tsx` (placeholder panels; deny/redirect UX if not developer)
+- [X] T015 [P] [US1] Add AppShell / drawer title key for `/settings/developer` in `web/src/components/AppShell.tsx` (and related nav helpers if needed)
+- [X] T016 [US1] Run `cd web && npm test` for US1 developer gate tests and fix until green
 
 **Checkpoint**: MVP — developers discover Developer Settings; non-developers cannot see the entry
 
@@ -83,16 +83,16 @@
 
 ### Tests for User Story 2
 
-- [ ] T017 [P] [US2] Add failing unit tests for `delete_artifact` in `tests/test_monthly_report_repository.py` (removes memory/storage path; tips untouched; missing → not found)
-- [ ] T018 [P] [US2] Add failing functional tests for list/delete in `web/src/app/api/developer/monthly-reports/monthly-reports.functional.test.ts` (200 delete, 404 empty, 403 non-dev, 403 inaccessible tenant)
+- [X] T017 [P] [US2] Add failing unit tests for `delete_artifact` in `tests/test_monthly_report_repository.py` (removes memory/storage path; tips untouched; missing → not found)
+- [X] T018 [P] [US2] Add failing functional tests for list/delete in `web/src/app/api/developer/monthly-reports/monthly-reports.functional.test.ts` (200 delete, 404 empty, 403 non-dev, 403 inaccessible tenant)
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] Implement `delete_artifact(tenant_type, tenant_id, period_start)` (+ Storage `.remove`) in `services/monthly_report_repository.py` per `contracts/monthly-report-delete.md`
-- [ ] T020 [US2] Implement list + delete helpers in `web/src/lib/developer/server.ts` using admin client after `requireDeveloper` + `assertTenantAccess`
-- [ ] T021 [US2] Implement `GET`/`DELETE` in `web/src/app/api/developer/monthly-reports/route.ts` per `contracts/developer-settings-api.md`
-- [ ] T022 [US2] Build report list + confirm-delete UI for selected tenant in `web/src/components/settings/DeveloperSettings.tsx` (empty state when no reports)
-- [ ] T023 [US2] Run `python3 -m pytest -q tests/test_monthly_report_repository.py` and `cd web && npm test` for US2 coverage until green
+- [X] T019 [US2] Implement `delete_artifact(tenant_type, tenant_id, period_start)` (+ Storage `.remove`) in `services/monthly_report_repository.py` per `contracts/monthly-report-delete.md`
+- [X] T020 [US2] Implement list + delete helpers in `web/src/lib/developer/server.ts` using admin client after `requireDeveloper` + `assertTenantAccess`
+- [X] T021 [US2] Implement `GET`/`DELETE` in `web/src/app/api/developer/monthly-reports/route.ts` per `contracts/developer-settings-api.md`
+- [X] T022 [US2] Build report list + confirm-delete UI for selected tenant in `web/src/components/settings/DeveloperSettings.tsx` (empty state when no reports)
+- [X] T023 [US2] Run `python3 -m pytest -q tests/test_monthly_report_repository.py` and `cd web && npm test` for US2 coverage until green
 
 **Checkpoint**: Developers can clear a ledger/period report; prepare-again path is unblocked
 
@@ -106,17 +106,17 @@
 
 ### Tests for User Story 3
 
-- [ ] T024 [P] [US3] Add failing tests for `get_paid_tier_limits` / `get_limits_for_tier` in `tests/test_usage_config.py`
-- [ ] T025 [P] [US3] Add failing tests that profile `usage_tier=paid` changes headroom in `tests/test_usage_limiter.py` (and profile stamp on summary if covered in `tests/test_usage_repository.py`)
-- [ ] T026 [P] [US3] Add failing functional tests for `PUT /api/developer/tier` in `web/src/app/api/developer/tier/tier.functional.test.ts` (200 self update, 400 bad tier, 403 non-dev, never accepts `isDeveloper` body field)
+- [X] T024 [P] [US3] Add failing tests for `get_paid_tier_limits` / `get_limits_for_tier` in `tests/test_usage_config.py`
+- [X] T025 [P] [US3] Add failing tests that profile `usage_tier=paid` changes headroom in `tests/test_usage_limiter.py` (and profile stamp on summary if covered in `tests/test_usage_repository.py`)
+- [X] T026 [P] [US3] Add failing functional tests for `PUT /api/developer/tier` in `web/src/app/api/developer/tier/tier.functional.test.ts` (200 self update, 400 bad tier, 403 non-dev, never accepts `isDeveloper` body field)
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] Add `get_paid_tier_limits` + `get_limits_for_tier` and paid env vars in `services/usage_config.py` per `contracts/usage-tier-resolution.md`; document defaults in `.env.example` and/or `web/.env.example` as appropriate
-- [ ] T028 [US3] Thread profile tier into `services/usage_limiter.py` and stop hardcoding free in `services/usage_repository.py` summary stamps (read/write via `line_user_profile_repository`)
-- [ ] T029 [US3] Implement `PUT` in `web/src/app/api/developer/tier/route.ts` (self-only) + client helper in `web/src/lib/developer/client.ts`
-- [ ] T030 [US3] Add free/paid control to `web/src/components/settings/DeveloperSettings.tsx` wired to the tier API
-- [ ] T031 [US3] Run `python3 -m pytest -q tests/test_usage_config.py tests/test_usage_limiter.py` and `cd web && npm test` for US3 until green
+- [X] T027 [US3] Add `get_paid_tier_limits` + `get_limits_for_tier` and paid env vars in `services/usage_config.py` per `contracts/usage-tier-resolution.md`; document defaults in `.env.example` and/or `web/.env.example` as appropriate
+- [X] T028 [US3] Thread profile tier into `services/usage_limiter.py` and stop hardcoding free in `services/usage_repository.py` summary stamps (read/write via `line_user_profile_repository`)
+- [X] T029 [US3] Implement `PUT` in `web/src/app/api/developer/tier/route.ts` (self-only) + client helper in `web/src/lib/developer/client.ts`
+- [X] T030 [US3] Add free/paid control to `web/src/components/settings/DeveloperSettings.tsx` wired to the tier API
+- [X] T031 [US3] Run `python3 -m pytest -q tests/test_usage_config.py tests/test_usage_limiter.py` and `cd web && npm test` for US3 until green
 
 **Checkpoint**: Developers can flip own tier; metering behavior follows selection
 
@@ -130,9 +130,9 @@
 
 ### Tests / verification for User Story 4
 
-- [ ] T032 [P] [US4] Add assertion(s) that developer APIs and `DeveloperSettings` never expose grant/revoke of `isDeveloper` (functional or component test under `web/src/`)
-- [ ] T033 [US4] Add unit coverage that missing profile ⇒ not developer / free in `tests/test_line_user_profile_repository.py` (or extend existing profile tests)
-- [ ] T034 [US4] Cross-check migration seed SQL against live column names and note apply steps in `specs/024-developer-powers/quickstart.md`
+- [X] T032 [P] [US4] Add assertion(s) that developer APIs and `DeveloperSettings` never expose grant/revoke of `isDeveloper` (functional or component test under `web/src/`)
+- [X] T033 [US4] Add unit coverage that missing profile ⇒ not developer / free in `tests/test_line_user_profile_repository.py` (or extend existing profile tests)
+- [X] T034 [US4] Cross-check migration seed SQL against live column names and note apply steps in `specs/024-developer-powers/quickstart.md`
 
 **Checkpoint**: Grant model matches FR-002–FR-004 / US4 acceptance scenarios
 
@@ -142,11 +142,11 @@
 
 **Purpose**: Architecture docs, env contracts, and full-suite confidence
 
-- [ ] T035 [P] Update `docs/ARCHITECTURE.md` for developer mark, Settings → Developer, self-tier, report delete, and trust boundary (session + developer + tenant + service role)
-- [ ] T036 [P] Add/adjust paid-tier env documentation in root `.env.example` (and bot deploy docs if present) for `USAGE_TIER_PAID_*`
-- [ ] T037 [P] Ensure SettingsMenu / Developer copy has no grant-role controls; spot-check i18n keys in `web/src/lib/i18n/messages.ts`
-- [ ] T038 Run full verification: `python3 -m pytest -q`, `cd web && npm test`, and `cd web && npx playwright test` (auth smoke still green)
-- [ ] T039 Walk `specs/024-developer-powers/quickstart.md` scenarios and fix doc drift
+- [X] T035 [P] Update `docs/ARCHITECTURE.md` for developer mark, Settings → Developer, self-tier, report delete, and trust boundary (session + developer + tenant + service role)
+- [X] T036 [P] Add/adjust paid-tier env documentation in root `.env.example` (and bot deploy docs if present) for `USAGE_TIER_PAID_*`
+- [X] T037 [P] Ensure SettingsMenu / Developer copy has no grant-role controls; spot-check i18n keys in `web/src/lib/i18n/messages.ts`
+- [X] T038 Run full verification: `python3 -m pytest -q`, `cd web && npm test`, and `cd web && npx playwright test` (auth smoke still green)
+- [X] T039 Walk `specs/024-developer-powers/quickstart.md` scenarios and fix doc drift
 
 ---
 

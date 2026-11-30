@@ -5,7 +5,7 @@
 ## Prerequisites
 
 - Web: `cd web && npm install`; `web/.env.local` from `web/.env.example` with Supabase + LINE Login vars (see `specs/009-expense-web-dashboard/quickstart.md`).
-- Apply migration that creates/seeds `line_user_profiles` (local Supabase or linked remote).
+- Apply migration `supabase/migrations/20261201120000_line_user_profiles_developer.sql` (creates/seeds `line_user_profiles`). Household project already has this applied via MCP when implementing 024.
 - Bot metering tests: no live keys required for pytest; `local_run.py` still needs `GEMINI_API_KEY` for live chat.
 
 ## Verify developer gate (web)

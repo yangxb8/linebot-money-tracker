@@ -12,6 +12,7 @@ import type { MessageKey } from "@/lib/i18n/messages";
 function pageTitleKey(pathname: string): MessageKey {
   if (pathname === "/settings/categories") return "navCategories";
   if (pathname === "/settings/fiscal-month") return "settingsFiscalMonth";
+  if (pathname === "/settings/developer") return "settingsDeveloper";
   if (pathname.startsWith("/settings")) return "navSettings";
   if (pathname === "/periodic-expenses") return "navPeriodicExpenses";
   if (pathname === "/wish-list") return "navWishList";
