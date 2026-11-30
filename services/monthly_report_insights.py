@@ -3,16 +3,31 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Mapping, Optional, Union
 
 from services.bot_persona import get_active_persona
 from services.confirmation_i18n import t
 from services.gemini_client import GeminiClient
+from services.monthly_report_fact_pack import ReportFactPack
 
 logger = logging.getLogger(__name__)
 
 
-def template_insight(language: str, snapshot: Dict[str, Any], period_label: str) -> str:
+def template_insight(
+    language: str,
+    snapshot: Mapping[str, Any],
+    period_label: str,
+    fact_pack: Optional[ReportFactPack] = None,
+) -> str:
+    if fact_pack is not None and fact_pack.insight_facts:
+        lines = list(fact_pack.insight_facts)
+        persona = get_active_persona()
+        if persona.emoji_level > 0 and fact_pack.overspend_severity in ('caution', 'high'):
+            lines[0] = '⚠️ ' + lines[0]
+        elif persona.emoji_level > 0:
+            lines[0] = '✨ ' + lines[0]
+        return '\n'.join(lines)
+
     if not snapshot.get('has_any_budget'):
         spent = snapshot.get('spending_total') or 0
         return t(
@@ -59,20 +74,22 @@ def template_insight(language: str, snapshot: Dict[str, Any], period_label: str)
 
 async def generate_insight_text(
     language: str,
-    snapshot: Dict[str, Any],
+    snapshot: Mapping[str, Any],
     period_label: str,
     gemini: Optional[GeminiClient],
+    fact_pack: Optional[ReportFactPack] = None,
 ) -> str:
-    fallback = template_insight(language, snapshot, period_label)
+    fallback = template_insight(language, snapshot, period_label, fact_pack=fact_pack)
     if gemini is None:
         return fallback
     try:
+        pack_json = fact_pack.to_dict() if fact_pack is not None else dict(snapshot)
         prompt = (
             'Write a short monthly budget report commentary (max 80 words) for a household expense bot. '
             'Focus on meeting the budget. Use the facts only; do not invent numbers.\n'
             f'Language code: {language}\n'
             f'Period: {period_label}\n'
-            f'Snapshot JSON: {snapshot}\n'
+            f'Fact pack / snapshot JSON: {pack_json}\n'
             'Reply with plain text only.'
         )
         from services.usage_metering import llm_operation_scope

@@ -17,6 +17,7 @@ _LABEL_TO_OPERATION = {
     'json': 'general',
     'receipt-image-json': 'receipt_analysis',
     'multimodal': 'general',
+    'image-restyle': 'general',
 }
 
 
@@ -85,6 +86,22 @@ class MeteredGeminiClient(GeminiClient):
     ) -> str:
         text = await super().generate_reply_with_image(prompt, image_bytes, mime_type)
         return await self._after_success('multimodal', text)
+
+    async def generate_or_restyle_image(
+        self,
+        *,
+        prompt: str,
+        reference_image_png: Optional[bytes] = None,
+        models=None,
+    ):
+        result = await super().generate_or_restyle_image(
+            prompt=prompt,
+            reference_image_png=reference_image_png,
+            models=models,
+        )
+        # Meter as a successful LLM-backed operation (image bytes, not text).
+        await self._after_success('image-restyle', 'ok')
+        return result
 
 
 def create_gemini_client(api_key: Optional[str] = None):

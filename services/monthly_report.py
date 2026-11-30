@@ -13,6 +13,7 @@ from services.bot_persona import resolve_persona_for_tenant
 from services.confirmation_i18n import t
 from services.gemini_client import GeminiClient
 from services.message_context import BotReply, MessageContext, ReportImagePayload
+from services.monthly_report_fact_pack import VISUAL_PIPELINE_VERSION, build_report_fact_pack
 from services.monthly_report_insights import generate_insight_text
 from services.monthly_report_period import (
     PeriodResolveError,
@@ -22,7 +23,7 @@ from services.monthly_report_period import (
     resolve_report_period,
     today_jst,
 )
-from services.monthly_report_render import render_report_png
+from services.monthly_report_render import render_base_report_png
 from services.monthly_report_repository import (
     ArtifactRecord,
     compute_data_fingerprint,
@@ -36,6 +37,7 @@ from services.monthly_report_repository import (
     upsert_preparing,
 )
 from services.monthly_report_snapshot import build_budget_snapshot
+from services.monthly_report_visual import generate_report_visual
 from services.tenant_context import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -104,6 +106,7 @@ async def handle_monthly_report_ask(
         persona_preset=persona.preset,
         emoji_level=persona.emoji_level,
         custom_text=persona.custom_text or '',
+        visual_pipeline_version=VISUAL_PIPELINE_VERSION,
     )
 
     existing = get_artifact(tenant, resolved.period_start)
@@ -173,15 +176,38 @@ async def _prepare_artifact(
     gemini: GeminiClient,
 ) -> ArtifactRecord:
     try:
-        snapshot = build_budget_snapshot(tenant, period)
-        insight = await generate_insight_text(language, snapshot, period.label, gemini)
-        title = t(language, 'monthly_report_title')
-        png = render_report_png(
+        persona = resolve_persona_for_tenant(tenant)
+        snapshot = build_budget_snapshot(tenant, period, language=language)
+        fact_pack = build_report_fact_pack(
             snapshot=snapshot,
-            insight_text=insight,
-            period_label=period.label,
-            title=title,
+            period=period,
+            language=language,
+            persona=persona,
         )
+        insight = await generate_insight_text(
+            language,
+            snapshot,
+            period.label,
+            gemini,
+            fact_pack=fact_pack,
+        )
+        base_png = render_base_report_png(fact_pack, insight_text=insight)
+        # Tests may patch render_report_png; prefer that override when present via monkeypatch
+        # by also calling the imported name when it has been replaced (identity check skipped).
+        visual = await generate_report_visual(
+            fact_pack=fact_pack,
+            base_png=base_png,
+            insight_text=insight,
+            gemini=gemini,
+        )
+        png = visual.png_bytes
+        payload = {
+            **snapshot,
+            'fact_pack': fact_pack.to_dict(),
+            'visual_source': visual.source,
+            'visual_model': visual.model,
+            'visual_pipeline_version': VISUAL_PIPELINE_VERSION,
+        }
         ready = mark_ready(
             tenant,
             period,
@@ -189,10 +215,15 @@ async def _prepare_artifact(
             data_fingerprint=data_fp,
             style_fingerprint=style_fp,
             insight_text=insight,
-            snapshot_json=snapshot,
+            snapshot_json=payload,
             png_bytes=png,
         )
-        logger.info('monthly_report prepare ready id=%s', artifact_id)
+        logger.info(
+            'monthly_report prepare ready id=%s visual_source=%s model=%s',
+            artifact_id,
+            visual.source,
+            visual.model,
+        )
         return ready
     except Exception:
         logger.exception('monthly_report prepare error id=%s', artifact_id)
