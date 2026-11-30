@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from services.sentry_setup import _float_env, init_sentry
+from services.sentry_setup import _DATA_COLLECTION_NO_DEFAULT_PII, _float_env, init_sentry
 
 
 class TestSentrySetup(unittest.TestCase):
@@ -31,12 +31,15 @@ class TestSentrySetup(unittest.TestCase):
         kwargs = mock_init.call_args.kwargs
         self.assertEqual(kwargs['dsn'], 'https://key@o123.ingest.sentry.io/456')
         self.assertEqual(kwargs['environment'], 'test')
-        self.assertFalse(kwargs['enable_logs'])
+        self.assertNotIn('enable_logs', kwargs)
+        self.assertNotIn('send_default_pii', kwargs)
+        self.assertEqual(kwargs['data_collection'], _DATA_COLLECTION_NO_DEFAULT_PII)
         self.assertEqual(kwargs['traces_sample_rate'], 0.25)
         self.assertEqual(kwargs['integrations'], [mock_logging.return_value])
         mock_logging.assert_called_once_with(
-            level=logging.ERROR,
+            breadcrumb_level=logging.ERROR,
             event_level=logging.ERROR,
+            level=None,
         )
 
     def test_traces_sample_rate_clamped(self):
