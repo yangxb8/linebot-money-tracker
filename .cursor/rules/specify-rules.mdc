@@ -5,12 +5,16 @@ alwaysApply: true
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan at
-`specs/023-monthly-report-visual/plan.md` and the developer quickstart at
-`specs/023-monthly-report-visual/quickstart.md`.
+`specs/024-developer-powers/plan.md` and the developer quickstart at
+`specs/024-developer-powers/quickstart.md`.
 
 Primary local dev workflow: `python local_run.py --text "..."` or
 `python local_run.py --image path/to/receipt.jpg` (requires GEMINI_API_KEY only;
 add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY to persist expenses and LLM usage metering).
+
+Developer powers (024): Settings → Developer (seeded LINE users only; grant via SQL
+patch). Delete monthly reports for accessible ledgers; set own usage tier free/paid
+(`line_user_profiles`). See quickstart for SQL grant/revoke and API checks.
 
 Monthly report testing: `python local_run.py --text "monthly report"` (default =
 previous completed fiscal period; may print an image path or “preparing—ask again”).
@@ -26,6 +30,7 @@ Image + wish text: `python local_run.py --image path/to/item.jpg --text "買い�
 Web dashboard (feature 009): `cd web && npm install && npm run dev` — see
 `specs/009-expense-web-dashboard/quickstart.md` for LINE Login, LIFF, and Vercel setup.
 Wish List page: `http://localhost:3000/wish-list` (after auth).
+Developer settings: `http://localhost:3000/settings/developer` (after auth; developer only).
 
 Reply-edit testing: log an expense, note `bot_message_id`, then
 `python local_run.py --reply-to <bot_message_id> --text "3800円"`.
@@ -35,8 +40,8 @@ Group usage / pooling: `python local_run.py --group-id <group_id> --text "..."`
 Automated functional tests (feature 021, PR lane, mocked): 
 `python3 -m pytest -q tests/functional/bot`; `cd web && npm test`; `cd web && npx playwright test`.
 Every user-facing feature must expand this suite — see AGENTS.md “Test suite expansion”.
-Monthly report visual redesign must expand bot unit + `tests/functional/bot/` coverage
-(fact pack, CJK render, LLM visual fallback; no new web e2e).
+Developer powers must expand web functional tests for `/api/developer/*` plus pytest for
+tier resolution and report delete (no mandatory new Playwright path).
 
 Supabase project: `https://nyuenufldaqsjybjhawl.supabase.co`
 <!-- SPECKIT END -->
