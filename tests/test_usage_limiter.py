@@ -64,5 +64,30 @@ class TestUsageLimiter(unittest.TestCase):
         self.assertEqual(result.reason, LimitDenyReason.RATE_MINUTE)
 
 
+class TestUsageHeadroomRespectsProfileTier(unittest.TestCase):
+    def setUp(self):
+        from services import line_user_profile_repository as profiles
+
+        profiles.clear_memory_store()
+        self.profiles = profiles
+
+    def tearDown(self):
+        self.profiles.clear_memory_store()
+
+    @patch('services.usage_repository.get_user_usage_snapshot')
+    def test_paid_profile_uses_paid_caps(self, snap):
+        from services.usage_repository import has_quota_headroom
+
+        snap.return_value = MagicMock(
+            month_invocations=500,
+            month_receipt_analyses=0,
+        )
+        self.profiles.set_memory_profile('u-paid', is_developer=True, usage_tier='paid')
+        self.assertTrue(has_quota_headroom('u-paid', needs_receipt=False))
+
+        self.profiles.set_memory_profile('u-free', is_developer=False, usage_tier='free')
+        self.assertFalse(has_quota_headroom('u-free', needs_receipt=False))
+
+
 if __name__ == '__main__':
     unittest.main()

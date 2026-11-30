@@ -31,7 +31,8 @@ Users log spending in LINE (or the console harness). Confirmations become **repl
 - **Budgets & pace** — monthly total / L1 / L2 budgets; bot always warns on overspend; optional per-category pace-ahead (too-fast) warnings (default off); wish-list remaining budget always shown
 - **Periodic expenses** — scheduled recurring charges materialized into `expenses` via cron/Edge Function
 - **Bot behavior settings** — reply language, persona, emoji level, confirmation detail (set in web, honored in bot)
-- **LLM metering** — free-tier quotas, rate limits, and group quota pooling
+- **Developer powers** — DB-patch-only per-LINE-user `is_developer` mark; Settings → Developer (gated) can delete monthly report artifacts for accessible ledgers and set **own** usage tier `free`/`paid` for metering tests (no billing product)
+- **LLM metering** — free/paid tier quotas (effective tier from `line_user_profiles`), rate limits, and group quota pooling
 - **Dashboard auth** — LINE Login / LIFF → Supabase Auth session → RLS-scoped data access
 
 ---
@@ -72,7 +73,7 @@ flowchart TB
   subgraph Web["Web Dashboard — Vercel"]
     NEXT["Next.js App Router\npages + Route Handlers"]
     MW["Middleware\nsession refresh"]
-    ADMIN["Admin client\nservice role — auth bridge / cron"]
+    ADMIN["Admin client\nservice role — auth bridge / cron /\ndeveloper profile + report delete"]
   end
 
   subgraph AI["Google"]
@@ -199,8 +200,10 @@ Central helper: `can_access_tenant(tenant_type, tenant_id)`
 | `expenses`, categories, budgets, settings, wish list, periodic schedules | RLS via `can_access_tenant` | Full access; app scopes writes |
 | `line_auth_identities` | Select own row | N/A / admin bridge |
 | Confirmation anchors, inbound messages, reply audits, LLM usage, category memory | **Denied** (backend-only lock-down) | Service role CRUD |
+| `line_user_profiles` | **Denied** (backend-only); web reads/writes only via Route Handlers + service role after session + `is_developer` checks | Service role CRUD |
+| `monthly_report_artifacts` | **Denied** to browser JWT; developers delete via `/api/developer/monthly-reports` (session + developer + `can_access_tenant` + service role) | Service role CRUD |
 
-Soft-delete is the delete model for expenses (`deleted_at`); web “delete” is an update under RLS.
+Soft-delete is the delete model for expenses (`deleted_at`); web “delete” is an update under RLS. Developer mark is never writable from Settings UI (SQL/ops patch only).
 
 ### 3.4 Tenant switching (web)
 
@@ -255,6 +258,7 @@ erDiagram
 **Identity & tenancy**
 
 - `line_auth_identities` — maps Supabase `auth.users` ↔ LINE user id
+- `line_user_profiles` — per LINE user `is_developer` + durable `usage_tier` (`free`|`paid`); backend-only
 - `tenant_chats` / `tenant_chat_members` — shared ledger metadata and membership (also used for usage pooling)
 
 **Ledger**
@@ -273,9 +277,9 @@ erDiagram
 **Bot-only (no web RLS access)**
 
 - Confirmation / inbound / processed-reply tables — reply-edit and retry anchors
-- `llm_usage_events`, `user_usage_summary`, `llm_message_windows` — metering
+- `llm_usage_events`, `user_usage_summary`, `llm_message_windows` — metering (`user_usage_summary.tier` stamped from profile tier on write)
 - `category_merchant_memory`, `category_item_memory` — categorization learning
-- `monthly_report_artifacts` — lazy-prepared PNG metadata + fingerprints + snapshot JSON (status `preparing` | `ready` | `failed`)
+- `monthly_report_artifacts` — lazy-prepared PNG metadata + fingerprints + snapshot JSON (status `preparing` | `ready` | `failed`); developer delete removes row + Storage object (tips kept)
 - `monthly_report_tips` — once-per-conversation tip marker keyed by `(tenant, tip_period_start)`
 - Storage bucket `monthly-reports` (private) — report PNGs; LINE receives short-lived signed HTTPS URLs
 
@@ -378,6 +382,11 @@ flowchart TD
   E -->|no| G[Empty / error]
   B --> H[Settings → tenant_settings]
   H --> I[Bot reads settings on next message]
+  A --> J[GET /api/developer/me]
+  J --> K{is_developer?}
+  K -->|yes| L[Settings → Developer]
+  K -->|no| M[Hide Developer entry]
+  L --> N[Self tier / delete monthly report via admin client]
 ```
 
 ### 5.5 Periodic expenses
@@ -407,8 +416,9 @@ flowchart TD
 | **Monthly report = lazy artifact + LINE image** | Reports are prepared on ask (not cron), fingerprinted for refresh, stored in private Storage, and delivered as caption + `ImageMessage` (signed URL). Same-turn wait ~8s then ask-again; tip is text-only and does not prepare. |
 | **Monthly report numbers scripted; visual LLM** | A localized Fact Pack owns whole-yen amounts and labels. Pillow renders a CJK-capable base PNG; Gemini native image models (`gemini-3-pro-image` first) restyle for persona. Validate digits or fall back to the base PNG—never invent totals. |
 | **Persona/i18n via settings + contextvars** | Web configures behavior; bot resolves effective settings (shared ledger → personal fallback → defaults) and scopes persona for the request. |
-| **Metered Gemini wrapper** | Quotas and pooling live next to the LLM client so every call path is covered. |
-| **Backend-only tables locked from JWT roles** | Confirmation/usage/memory tables are bot infrastructure, not dashboard features. |
+| **Metered Gemini wrapper** | Quotas and pooling live next to the LLM client so every call path is covered. Effective limits come from `line_user_profiles.usage_tier` (`free`/`paid`); paid is ops/testing, not App Store billing. |
+| **Developer mark is DB-patch only** | `is_developer` is never grantable in UI. Seeded once for known LINE users; new users default non-developer. Developer Settings can delete accessible monthly reports and set **own** tier only. |
+| **Backend-only tables locked from JWT roles** | Confirmation/usage/memory/profile/report-artifact tables are bot infrastructure (or privileged web bridges), not open dashboard tables. |
 | **Spec Kit + constitution** | Features are specified/planned/tasked under `specs/`; test-suite expansion is required for user-facing work. |
 | **Functional tests mock externals** | CI runs pytest / vitest / Playwright without mutating the live household ledger. |
 
