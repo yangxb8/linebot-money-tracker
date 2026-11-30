@@ -5,7 +5,10 @@
 ## Prerequisites
 
 - Same as monthly report 022: `GEMINI_API_KEY` for live harness; `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` to persist artifacts.
-- Image restyle uses Gemini **native image** models (same API key). If image models are unavailable, prepare should still succeed via **base PNG fallback** (readable, localized, correct numbers).
+- Image restyle uses a dedicated Gemini **native image** chain (same API key), quality-first for monthly cadence:
+  `gemini-3-pro-image` → `gemini-nano-banana-2.1` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image`
+  (not the text `gemini-3.5-flash` chain). Pro often exceeds the ~8s same-turn budget → ask-again is normal.
+  If image models are unavailable, prepare should still succeed via **base PNG fallback** (readable, localized, correct numbers).
 - Host fonts: ensure a CJK-capable face is installed in runtime images (e.g. `fonts-wqy-microhei` / Noto CJK). DejaVu-only environments will fail the render unit tests.
 
 ## Local ask (console)

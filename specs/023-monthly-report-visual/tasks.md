@@ -105,7 +105,7 @@
 
 ### Implementation for User Story 3
 
-- [ ] T022 [US3] Add `generate_or_restyle_image(...)` (native `generate_content` image modalities + model fallback chain, env-overridable) to `services/gemini_client.py`
+- [ ] T022 [US3] Add `generate_or_restyle_image(...)` (native `generate_content` image modalities + dedicated image model chain `gemini-3-pro-image` → `gemini-nano-banana-2.1` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image`, env-overridable; do not reuse text flash chain) to `services/gemini_client.py`
 - [ ] T023 [US3] Implement `generate_report_visual(...)` in `services/monthly_report_visual.py` per `contracts/report-visual-pipeline.md` (metered `monthly_report_visual`, base PNG reference, locked fact list, one retry, fallback)
 - [ ] T024 [P] [US3] Register/meter operation `monthly_report_visual` in `services/usage_config.py` / `services/usage_metering.py` (and any operation allow-lists) alongside existing `monthly_report_insight`
 - [ ] T025 [US3] Persist `visual_source` / `visual_model` / pipeline version with artifact JSON in `services/monthly_report_repository.py` `mark_ready` (jsonb evolution preferred)

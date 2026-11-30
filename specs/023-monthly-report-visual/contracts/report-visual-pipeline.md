@@ -66,7 +66,9 @@ async def generate_or_restyle_image(
 ```
 
 - Uses `google.genai` `generate_content` with image response parts (not legacy `generate_images` / Imagen).
-- Model fallback chain dedicated to image models (env-overridable).
+- Dedicated image model fallback chain (env-overridable), quality-first for monthly reports:
+  `gemini-3-pro-image` → `gemini-nano-banana-2.1` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image`.
+  MUST NOT reuse `GEMINI_GENERAL_MODEL_FALLBACK_CHAIN` (text-only models).
 - Raises typed errors for quota / empty image so visual layer can fall back.
 
 ## Prepare wiring contract

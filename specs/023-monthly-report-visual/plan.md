@@ -14,7 +14,7 @@ Upgrade the shipping monthly-report **image pipeline** (feature 022) so every on
 
 **Language/Version**: Python 3.11+ (LINE bot at repo root)
 
-**Primary Dependencies**: Existing monthly-report modules (`services/monthly_report*.py`), Pillow (CJK font stack), `google-genai` Gemini native image models (`gemini-*-flash-image` family via `generate_content` + `response_modalities` / multimodal edit), persona/i18n (`resolve_tenant_reply_language`, `resolve_persona_for_tenant`, `confirmation_i18n.t`), usage metering (`llm_operation_scope`)
+**Primary Dependencies**: Existing monthly-report modules (`services/monthly_report*.py`), Pillow (CJK font stack), `google-genai` Gemini **native image** models via `generate_content` / multimodal restyle — dedicated chain starting at **`gemini-3-pro-image`** then `gemini-nano-banana-2.1` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image` (not the text `GEMINI_GENERAL_MODEL_FALLBACK_CHAIN`), persona/i18n (`resolve_tenant_reply_language`, `resolve_persona_for_tenant`, `confirmation_i18n.t`), usage metering (`llm_operation_scope`)
 
 **Storage**: Existing `monthly_report_artifacts` + `monthly-reports` bucket; extend stored JSON with fact-pack / visual provenance fields (additive migration if columns needed; prefer jsonb evolution inside `snapshot_json` when possible)
 

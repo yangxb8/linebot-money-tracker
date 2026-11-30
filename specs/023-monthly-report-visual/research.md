@@ -91,11 +91,21 @@
 
 **Decision**:
 - Add metered operation `monthly_report_visual` (separate from `monthly_report_insight`).
-- Model fallback chain for image: prefer current Gemini flash-image GA/ids available to the project (e.g. `gemini-3.1-flash-image`, `gemini-2.5-flash-image`), with documented env override.
-- Keep `SAME_TURN_BUDGET_SECONDS ≈ 8`; slower LLM visuals correctly hit ask-again (already implemented). Base-only path must stay fast for fallback and for tests.
+- **Do not reuse** `GEMINI_GENERAL_MODEL_FALLBACK_CHAIN` (`gemini-3.5-flash`, lite, etc.) — those are **text** models and cannot produce the report image.
+- Dedicated **image** model chain (env-overridable), quality-first because reports are monthly/low frequency:
 
-**Rationale**: Observability + existing usage limits; avoid webhook timeouts.
+  1. `gemini-3-pro-image` (**Nano Banana Pro**) — primary. Best fit for complex instructions, brand/persona consistency, and high-fidelity text on infographic-style assets.
+  2. `gemini-nano-banana-2.1` — strong efficient fallback (improved text/infographic quality vs older flash-image).
+  3. `gemini-3.1-flash-image` — prior workhorse fallback if 2.1 unavailable.
+  4. `gemini-2.5-flash-image` — legacy last resort.
+
+- Prefer **2K** (or highest supported that stays LINE-friendly after optional downscale) when the primary Pro/2.1 path succeeds; always keep the scripted CJK base PNG as the reliability fallback if all image models fail or number validation fails.
+- Keep `SAME_TURN_BUDGET_SECONDS ≈ 8`; Pro often exceeds this → **ask-again is expected and acceptable** for monthly reports. Base-only path must stay fast for fallback and for tests.
+
+**Rationale**: Monthly cadence means quality > shaving seconds. Google positions Pro for professional assets / high-fidelity text; 2.1 is the current efficient default with better text than older flash-image. Text flash models are irrelevant for this step.
 
 **Alternatives considered**:
-- Raise same-turn budget to 20s — deferred; hurts LINE UX more than ask-again.
+- Flash-image-only chain (plan draft) — rejected for primary; weaker text fidelity for yen labels / JP-EN chrome vs Pro.
+- `gemini-3.1-flash-lite-image` only — rejected as primary; speed/cost model, not optimized for multi-reference restyle quality.
+- Raise same-turn budget to 20s — deferred; prefer ask-again over long silent webhook waits.
 - Always background image LLM — possible later optimization; not required for v1 of this redesign.
