@@ -135,6 +135,49 @@ async def test_in_progress_reply():
 
 
 @pytest.mark.asyncio
+async def test_stale_preparing_restarts():
+    from datetime import datetime, timedelta, timezone
+
+    period = _period()
+    art = upsert_preparing(
+        _tenant(),
+        period,
+        data_fingerprint='data-fp',
+        style_fingerprint='style-fp',
+    )
+    # Simulate a stuck row from a killed Cloud Run background task.
+    art.updated_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+
+    with patch(
+        'services.monthly_report.resolve_report_period', return_value=period
+    ), patch(
+        'services.monthly_report.compute_data_fingerprint', return_value='data-fp'
+    ), patch(
+        'services.monthly_report.compute_style_fingerprint', return_value='style-fp'
+    ), patch(
+        'services.monthly_report.get_artifact', return_value=art
+    ), patch(
+        'services.monthly_report.resolve_persona_for_tenant',
+        return_value=MagicMock(preset='judy_hopps', emoji_level=1, custom_text=''),
+    ), patch(
+        'services.monthly_report.build_budget_snapshot',
+        return_value={'has_any_budget': False, 'spending_total': 1000, 'categories': []},
+    ), patch(
+        'services.monthly_report.generate_insight_text',
+        AsyncMock(return_value='Insight'),
+    ), patch(
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfake', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
+        return_value=b'\x89PNG\r\n\x1a\nfake',
+    ):
+        reply = await handle_monthly_report_ask('monthly report', MagicMock(), _context())
+
+    assert reply.image is not None
+
+
+@pytest.mark.asyncio
 async def test_ready_fingerprint_match_resends_without_prepare():
     period = _period()
     artifact = mark_ready(
