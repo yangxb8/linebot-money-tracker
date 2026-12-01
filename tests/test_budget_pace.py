@@ -388,7 +388,10 @@ class TestMaybePrependBudgetPaceWarning(unittest.IsolatedAsyncioTestCase):
 
 
 class TestFetchBudgetSummaryLazyCopy(unittest.TestCase):
-    @patch('services.budget_pace._build_spent_by_bucket', return_value={})
+    @patch(
+        'services.budget_pace._build_spent_by_bucket',
+        return_value=({}, Decimal('0')),
+    )
     @patch('services.budget_pace._fetch_fiscal_start_day', return_value=24)
     @patch('services.budget_pace.is_supabase_configured', return_value=True)
     @patch('services.budget_pace.get_supabase_client')
@@ -435,7 +438,10 @@ class TestFetchBudgetSummaryLazyCopy(unittest.TestCase):
         self.assertTrue(summary['has_any_limit'])
         self.assertEqual(summary['budgets'][0]['amount'], 100000)
 
-    @patch('services.budget_pace._build_spent_by_bucket', return_value={})
+    @patch(
+        'services.budget_pace._build_spent_by_bucket',
+        return_value=({}, Decimal('0')),
+    )
     @patch('services.budget_pace._fetch_fiscal_start_day', return_value=1)
     @patch('services.budget_pace.is_supabase_configured', return_value=True)
     @patch('services.budget_pace.get_supabase_client')

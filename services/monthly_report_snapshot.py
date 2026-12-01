@@ -45,16 +45,21 @@ def _looks_like_id(value: str) -> bool:
 
 
 def _pick_localized_name(row: Dict[str, Any], language: str) -> Optional[str]:
+    """Pick a display name from category_nodes fields.
+
+    Schema only guarantees ``name_ja`` + ``code`` (no ``name_en`` column).
+    Optional ``name_en`` is honored when present for forward-compat / tests.
+    """
     lang = (language or 'ja').lower()
     name_ja = (row.get('name_ja') or '').strip() or None
     name_en = (row.get('name_en') or '').strip() or None
     code = (row.get('code') or '').strip() or None
     if lang.startswith('ja'):
-        order = (name_ja, name_en, code)
+        order = (name_ja, code, name_en)
     elif lang.startswith('en'):
         order = (name_en, name_ja, code)
     else:
-        order = (name_en, name_ja, code)
+        order = (name_ja, name_en, code)
     for candidate in order:
         if candidate and not _looks_like_id(candidate):
             return candidate
@@ -76,7 +81,8 @@ def _category_name(
     try:
         response = (
             client.table('category_nodes')
-            .select('name_ja, name_en, code')
+            # category_nodes has name_ja + code only (no name_en).
+            .select('name_ja, code')
             .eq('id', node_id)
             .maybe_single()
             .execute()
@@ -123,12 +129,18 @@ def build_budget_snapshot(
     spent_by_bucket = summary.get('spent_by_bucket') or {}
     elapsed = int(summary.get('elapsed_days') or 1)
     days = int(summary.get('days_in_month') or 30)
+    # Period-wide spend (all expenses). Do NOT use exclusive residual
+    # spent_by_bucket['total'], which only holds spend not attributed to l1/l2.
+    if 'total_spent_all' in summary:
+        period_spent = _dec(summary.get('total_spent_all'))
+    else:
+        period_spent = _dec(spent_by_bucket.get('total', 0))
 
     total_row = next((b for b in budgets if b.get('budget_level') == 'total'), None)
     total_payload = None
     if total_row:
         limit = _dec(total_row.get('amount'))
-        spent = _dec(spent_by_bucket.get('total', 0))
+        spent = period_spent
         total_payload = {
             'limit': float(limit),
             'spent': float(spent),
@@ -188,6 +200,7 @@ def build_budget_snapshot(
         'has_any_budget': True,
         'total': total_payload,
         'categories': selected,
+        'spending_total': float(period_spent),
         'top_spend_category': (
             {'id': top_spend.get('category_node_id'), 'name': top_spend.get('name')}
             if top_spend

@@ -422,7 +422,13 @@ def _build_spent_by_bucket(
     month_end: date,
     currency: str,
     budgets: Sequence[Dict[str, Any]],
-) -> Dict[str, Decimal]:
+) -> tuple[Dict[str, Decimal], Decimal]:
+    """Return exclusive pace buckets plus period-wide total spend.
+
+    Exclusive buckets attribute each expense to at most one of l2/l1/total for
+    category pace meters. ``total_spent_all`` sums every non-deleted expense in
+    the period (matches web ``total_spent_all`` / dashboard total meter).
+    """
     response = (
         client.table('expenses')
         .select('assigned_level, category_node_id, category_l1_id, amount')
@@ -435,7 +441,10 @@ def _build_spent_by_bucket(
         .execute()
     )
     totals: Dict[str, Decimal] = {}
+    total_spent_all = Decimal('0')
     for row in response.data or []:
+        amount = Decimal(str(row['amount']))
+        total_spent_all += amount
         bucket = _resolve_spending_bucket(
             int(row['assigned_level']),
             str(row['category_node_id']),
@@ -444,9 +453,8 @@ def _build_spent_by_bucket(
         )
         if bucket == 'unbudgeted':
             continue
-        amount = Decimal(str(row['amount']))
         totals[bucket] = totals.get(bucket, Decimal('0')) + amount
-    return totals
+    return totals, total_spent_all
 
 
 def fetch_budget_summary(
@@ -496,7 +504,7 @@ def fetch_budget_summary(
         )
         budgets = budget_response.data or []
         has_any_limit = len(budgets) > 0
-        spent_by_bucket = _build_spent_by_bucket(
+        spent_by_bucket, total_spent_all = _build_spent_by_bucket(
             client,
             tenant,
             budget_month,
@@ -514,6 +522,7 @@ def fetch_budget_summary(
             'has_any_limit': has_any_limit,
             'budgets': budgets,
             'spent_by_bucket': {k: float(v) for k, v in spent_by_bucket.items()},
+            'total_spent_all': float(total_spent_all),
         }
     except Exception:
         logger.exception('fetch_budget_summary failed')

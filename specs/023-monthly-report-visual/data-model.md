@@ -72,8 +72,10 @@ Not necessarily persisted as rows; may appear in logs only.
 
 | Reply language | Preferred fields (in order) |
 | -------------- | --------------------------- |
-| `ja` | `name_ja`, `name_en`, `code`, generic label |
-| `en` | `name_en`, `name_ja`, `code`, generic label |
-| other / zh | best available localized field then `name_en` / `name_ja` / generic |
+| `ja` | `name_ja`, `code`, optional `name_en`, generic label |
+| `en` | optional `name_en`, `name_ja`, `code`, generic label |
+| other / zh | `name_ja`, optional `name_en`, `code`, generic label |
+
+Note: live `category_nodes` has **`name_ja` + `code` only** (no `name_en` column). Lookups must not `select name_en` or PostgREST fails and labels fall back to the generic i18n string.
 
 Never present raw `category_nodes.id` as the user-visible bar label.
