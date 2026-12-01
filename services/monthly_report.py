@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -43,6 +44,20 @@ from services.tenant_context import TenantContext
 logger = logging.getLogger(__name__)
 
 SAME_TURN_BUDGET_SECONDS = 8.0
+# Cloud Run with CPU throttling / scale-to-zero often kills the shielded
+# background prepare after the webhook returns. Treat long-lived preparing
+# rows as dead so a later ask can restart instead of looping "in progress".
+PREPARING_STALE_SECONDS = 90.0
+
+
+def _is_preparing_stale(artifact: ArtifactRecord) -> bool:
+    updated = artifact.updated_at
+    if updated is None:
+        return True
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - updated).total_seconds()
+    return age >= PREPARING_STALE_SECONDS
 
 _REPORT_PHRASE_RE = re.compile(
     r'('
@@ -119,8 +134,13 @@ async def handle_monthly_report_ask(
         return _delivery_reply(language, resolved, existing)
 
     if existing and existing.status == 'preparing':
-        # Still running from a prior ask
-        return BotReply(text=t(language, 'monthly_report_in_progress'))
+        if not _is_preparing_stale(existing):
+            return BotReply(text=t(language, 'monthly_report_in_progress'))
+        logger.warning(
+            'monthly_report stale preparing id=%s updated_at=%s; restarting',
+            existing.id,
+            existing.updated_at,
+        )
 
     artifact = upsert_preparing(
         tenant,

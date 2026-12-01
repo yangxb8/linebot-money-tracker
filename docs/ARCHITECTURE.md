@@ -348,6 +348,8 @@ sequenceDiagram
   end
 ```
 
+After the ~8s same-turn budget, prepare is shielded in-process so a later ask can deliver. **Ops tradeoff (2026-12):** Cloud Run `line-bot` runs with **CPU always allocated** (`--no-cpu-throttling`) so that background prepare is not frozen when the webhook returns; with default CPU throttling, artifacts stayed stuck in `preparing`. Cost check if Cloud Run spend spikes: warm idle instances bill full CPU until scale-to-zero (`minScale=0` still applies; background work alone should not bill forever). Longer-term alternatives: Cloud Tasks prepare worker, or in-request finish + LINE push. Code also restarts `preparing` rows older than ~90s as stale.
+
 New fiscal period tip: on the first non-report message of a conversation for the current period, append text-only `monthly_report_tip` once (group/room: once for the shared ledger). Tip does not start prepare.
 
 ### 5.3 Reply edit / wish confirm
@@ -445,7 +447,7 @@ flowchart TD
 
 | Component | Host | Notes |
 | --------- | ---- | ----- |
-| Bot | Cloud Run (Docker) | Unauthenticated HTTPS endpoint; auth is LINE signature |
+| Bot | Cloud Run (Docker) | Unauthenticated HTTPS endpoint; auth is LINE signature. **Currently `--no-cpu-throttling`** so monthly-report background prepare can finish after the webhook returns — if bot Cloud Run cost rises, revisit this first (see §5.2). |
 | Web | Vercel (`web/` as project root) | Needs public Supabase URL/anon key + server secrets |
 | DB | Supabase project `household` | Migrations applied via Supabase; do not ad-hoc-edit production without migrations |
 
