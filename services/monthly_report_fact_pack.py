@@ -10,7 +10,8 @@ from services.confirmation_i18n import t
 from services.monthly_report_period import ReportPeriod
 
 SCHEMA_VERSION = 'fact_pack_v1'
-VISUAL_PIPELINE_VERSION = 'report_visual_v1'
+# Bump when snapshot/fact semantics change so cached artifacts regenerate.
+VISUAL_PIPELINE_VERSION = 'report_visual_v2'
 
 
 def format_yen(amount: float | int) -> str:
