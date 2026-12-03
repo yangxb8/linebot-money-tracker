@@ -8,7 +8,7 @@
 - Image restyle uses a dedicated Gemini **native image** chain (same API key), quality-first for monthly cadence:
   `gemini-3-pro-image` → `gemini-nano-banana-2.1` → `gemini-3.1-flash-image` → `gemini-2.5-flash-image`
   (not the text `gemini-3.5-flash` chain). Pro often exceeds the ~8s same-turn budget → ask-again is normal.
-  If image models are unavailable, prepare should still succeed via **base PNG fallback** (readable, localized, correct numbers).
+  If image models are unavailable or number validation fails, the report is **discarded** (artifact `failed`, `visual_failed`); no fallback image is delivered and the user can ask again.
 - Host fonts: ensure a CJK-capable face is installed in runtime images (e.g. `fonts-wqy-microhei` / Noto CJK). DejaVu-only environments will fail the render unit tests.
 
 ## Local ask (console)
@@ -33,7 +33,7 @@ Harness prints `[monthly_report] image_path=...` when an image is produced. Open
 
 ## Force / observe fallback
 
-- With image model mocked to fail in tests, artifact `visual_source` should be `fallback` and the PNG still readable.
+- With image model mocked to fail in tests, `generate_report_visual` raises `ReportVisualError` and the artifact is marked `failed` (no image stored).
 - Manually: if image generation errors in logs, confirm prepare still reaches `ready` with base art.
 
 ## Automated tests

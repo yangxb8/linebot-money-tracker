@@ -40,7 +40,7 @@ from services.monthly_report_repository import (
     upsert_preparing,
 )
 from services.monthly_report_snapshot import build_budget_snapshot
-from services.monthly_report_visual import generate_report_visual
+from services.monthly_report_visual import ReportVisualError, generate_report_visual
 from services.tenant_context import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -276,6 +276,17 @@ async def _prepare_artifact(
             visual.model,
         )
         return ready
+    except ReportVisualError as exc:
+        # No fallback image: discard the report so the user can ask again.
+        logger.error('monthly_report visual failed; report discarded id=%s: %s', artifact_id, exc)
+        return mark_failed(
+            tenant,
+            period,
+            artifact_id=artifact_id,
+            data_fingerprint=data_fp,
+            style_fingerprint=style_fp,
+            error_code='visual_failed',
+        )
     except Exception:
         logger.exception('monthly_report prepare error id=%s', artifact_id)
         return mark_failed(

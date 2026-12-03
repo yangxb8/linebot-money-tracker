@@ -340,6 +340,33 @@ class TestGeminiClient(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(generate_mock.call_count, quota_calls)
 
+    async def test_image_empty_response_advances_to_next_model(self):
+        client = GeminiClient(api_key='test_key')
+        empty = MagicMock()
+        empty.parts = []
+        empty.candidates = []
+        good = MagicMock()
+        inline = MagicMock()
+        inline.data = b'\x89PNG\r\n\x1a\nok'
+        part = MagicMock()
+        part.inline_data = inline
+        good.parts = [part]
+
+        with patch.object(
+            client.client.models,
+            'generate_content',
+            side_effect=[empty, good],
+        ) as generate_mock:
+            png, model = await client.generate_or_restyle_image(
+                prompt='restyle',
+                reference_image_png=b'\x89PNG',
+                models=('model-a', 'model-b'),
+            )
+
+        self.assertEqual(png, b'\x89PNG\r\n\x1a\nok')
+        self.assertEqual(model, 'model-b')
+        self.assertEqual(generate_mock.call_count, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -35,7 +35,7 @@
 1. Render a **base PNG** with Pillow using a **CJK-capable font stack** (Noto / WenQuanYi Micro Hei / Droid Sans Fallback, then Latin fonts).
 2. Call Gemini **native image** models (`generate_content` with image output; multimodal input = base PNG + persona/style prompt) to produce the **final** eye-catching image.
 3. Prompt MUST instruct: preserve all numerals, currency amounts, category names, and period text exactly; restyle layout/illustration/mood to match persona, emoji level, custom style, overspend severity, top-spend theme.
-4. On validation failure or API failure: deliver the base PNG (`visual_source=fallback`).
+4. On validation failure or API failure: **superseded by 025** — discard the report (artifact `failed`); no fallback image. User asks again.
 
 **Rationale**: Satisfies “final image by LLM” and “numbers by script.” Restyling a base image keeps digits under script control far better than freehand text→image. Gemini Imagen `generate_images` is shut down / legacy; use Nano Banana-class models (`gemini-*-flash-image` / `gemini-*-pro-image`) via `generate_content`.
 
@@ -48,7 +48,7 @@
 
 ## Decision 4: Number validation before mark_ready
 
-**Decision**: After LLM visual returns bytes, run a **validation** step that confirms key whole-yen figures from the fact pack appear in the image (vision extract of amounts, or equivalent structured check). Allow one retry with a stricter “do not change any digits” prompt. If still failing → fallback base PNG.
+**Decision**: After LLM visual returns bytes, run a **validation** step that confirms key whole-yen figures from the fact pack appear in the image (vision extract of amounts, or equivalent structured check). Allow one retry with a stricter “do not change any digits” prompt. If still failing → discard the report (no fallback image; superseded by 025). Compare amounts by absolute value (negative `remaining` renders as unsigned digits).
 
 **Rationale**: Spec edge case “beautiful art but wrong numbers.”
 

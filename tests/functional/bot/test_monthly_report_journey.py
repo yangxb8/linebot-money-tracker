@@ -94,7 +94,7 @@ async def test_monthly_report_ask_no_expense_or_wish_side_effects():
         AsyncMock(return_value='On track.'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nreport', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nreport', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nreport',
@@ -134,7 +134,7 @@ async def test_monthly_report_group_ledger_period_default():
         AsyncMock(return_value='No budget.'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\ng', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\ng', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\ng',
@@ -221,7 +221,7 @@ async def test_instant_prepare_same_turn_delivers():
         AsyncMock(return_value='Fast'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfast', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfast', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nfast',
@@ -270,7 +270,7 @@ async def test_tip_on_first_message_not_on_second_and_report_precedence():
         AsyncMock(return_value='x'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\n', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\n', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\n',
@@ -318,7 +318,7 @@ async def test_budgeted_vs_no_budget_snapshot_paths():
             )),
         ), patch(
             'services.monthly_report.generate_report_visual',
-            AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nx', source='fallback')),
+            AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nx', source='llm')),
         ), patch(
             'services.monthly_report.render_base_report_png',
             return_value=b'\x89PNG\r\n\x1a\nx',
@@ -370,7 +370,7 @@ async def test_style_fingerprint_refresh_when_persona_changes():
         AsyncMock(return_value='new insight'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nnew', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nnew', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nnew',

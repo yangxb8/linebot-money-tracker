@@ -372,7 +372,13 @@ class GeminiClient:
                     )
                     png = _extract_image_bytes(response)
                     if not png:
-                        raise RuntimeError('Gemini returned no image bytes.')
+                        # HTTP 200 without an image (safety/text-only). Try the next model.
+                        last_exc = RuntimeError('Gemini returned no image bytes.')
+                        logger.warning(
+                            'Gemini image empty response model=%s; trying next model',
+                            resolved_model,
+                        )
+                        break
                     logger.info(
                         'Gemini image ok model=%s bytes=%d attempt=%d',
                         resolved_model,

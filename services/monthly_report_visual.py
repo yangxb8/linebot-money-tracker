@@ -1,4 +1,4 @@
-"""LLM restyle + number validation + fallback for monthly report images."""
+"""LLM restyle + number validation for monthly report images (no fallback image)."""
 
 from __future__ import annotations
 
@@ -14,12 +14,16 @@ from services.usage_metering import llm_operation_scope
 logger = logging.getLogger(__name__)
 
 
+class ReportVisualError(RuntimeError):
+    """LLM restyle failed or could not be validated; the report must be discarded."""
+
+
 @dataclass
 class VisualResult:
     png_bytes: bytes
-    source: str  # 'llm' | 'fallback'
+    source: str = 'llm'
     model: Optional[str] = None
-    validation_ok: bool = False
+    validation_ok: bool = True
 
 
 def build_restyle_prompt(fact_pack: ReportFactPack, insight_text: str) -> str:
@@ -58,10 +62,15 @@ def expected_amount_strings(fact_pack: ReportFactPack) -> Set[str]:
     return out
 
 
-def amounts_found_in_text(text: str, expected: Sequence[int]) -> bool:
-    """True when every expected whole-yen integer appears in extracted text."""
+def missing_amounts_in_text(text: str, expected: Sequence[int]) -> list[int]:
+    """
+    Expected whole-yen figures not present in extracted text.
+
+    Compared by absolute value: vision extracts digits without reliable signs, and
+    overspend ``remaining`` is negative (e.g. -5039 is drawn as ▲5,039 / -¥5,039).
+    """
     if not expected:
-        return True
+        return []
     digits = re.findall(r'\d[\d,]*', text or '')
     found: Set[int] = set()
     for token in digits:
@@ -69,7 +78,52 @@ def amounts_found_in_text(text: str, expected: Sequence[int]) -> bool:
             found.add(int(token.replace(',', '')))
         except ValueError:
             continue
-    return all(int(value) in found for value in expected)
+    return [int(value) for value in expected if abs(int(value)) not in found]
+
+
+def amounts_found_in_text(text: str, expected: Sequence[int]) -> bool:
+    """True when every expected whole-yen integer appears in extracted text."""
+    return not missing_amounts_in_text(text, expected)
+
+
+async def find_missing_visual_amounts(
+    fact_pack: ReportFactPack,
+    png_bytes: bytes,
+    gemini: Optional[GeminiClient] = None,
+    *,
+    extract_text: Optional[Callable[[], Any]] = None,
+) -> Optional[list[int]]:
+    """
+    Whole-yen figures missing from the image, or ``None`` when validation could not run.
+
+    ``[]`` means every key amount was found.
+    """
+    expected = fact_pack.key_amounts()
+    if not png_bytes or not png_bytes.startswith(b'\x89PNG'):
+        return None
+    if extract_text is not None:
+        text = extract_text()
+        if hasattr(text, '__await__'):
+            text = await text  # type: ignore[misc]
+        return missing_amounts_in_text(str(text or ''), expected)
+
+    if gemini is None:
+        # Without a vision client we cannot verify LLM digits; fail closed.
+        return None
+
+    prompt = (
+        'Read all yen amounts and integers visible in this monthly budget report image. '
+        'Reply with plain text listing every number you see, separated by spaces. '
+        'Negative amounts may be drawn with a minus sign or a triangle; still list the digits. '
+        'Do not invent numbers that are not drawn on the image.'
+    )
+    try:
+        with llm_operation_scope('monthly_report_visual_validate'):
+            text = await gemini.generate_reply_with_image(prompt, png_bytes, mime_type='image/png')
+        return missing_amounts_in_text(text or '', expected)
+    except Exception:
+        logger.exception('visual number validation failed')
+        return None
 
 
 async def validate_visual_numbers(
@@ -80,31 +134,13 @@ async def validate_visual_numbers(
     extract_text: Optional[Callable[[], Any]] = None,
 ) -> bool:
     """Confirm key whole-yen figures are present in the image (vision or injected extract)."""
-    expected = fact_pack.key_amounts()
-    if not png_bytes or not png_bytes.startswith(b'\x89PNG'):
-        return False
-    if extract_text is not None:
-        text = extract_text()
-        if hasattr(text, '__await__'):
-            text = await text  # type: ignore[misc]
-        return amounts_found_in_text(str(text or ''), expected)
-
-    if gemini is None:
-        # Without a vision client we cannot verify LLM digits; treat as fail-closed.
-        return False
-
-    prompt = (
-        'Read all yen amounts and integers visible in this monthly budget report image. '
-        'Reply with plain text listing every number you see, separated by spaces. '
-        'Do not invent numbers that are not drawn on the image.'
+    missing = await find_missing_visual_amounts(
+        fact_pack,
+        png_bytes,
+        gemini,
+        extract_text=extract_text,
     )
-    try:
-        with llm_operation_scope('monthly_report_visual_validate'):
-            text = await gemini.generate_reply_with_image(prompt, png_bytes, mime_type='image/png')
-        return amounts_found_in_text(text or '', expected)
-    except Exception:
-        logger.exception('visual number validation failed')
-        return False
+    return missing == []
 
 
 async def generate_report_visual(
@@ -114,15 +150,21 @@ async def generate_report_visual(
     insight_text: str,
     gemini: Optional[GeminiClient],
 ) -> VisualResult:
-    """LLM-restyle base PNG with one retry; fall back to base on failure."""
+    """
+    LLM-restyle the base PNG (reference only), validate amounts, retry once.
+
+    Never returns the scripted base PNG as the deliverable. Raises
+    ``ReportVisualError`` when the LLM path fails so the caller can discard the report.
+    """
     if not base_png:
         raise ValueError('base_png is required')
 
     if gemini is None:
-        return VisualResult(png_bytes=base_png, source='fallback', validation_ok=False)
+        raise ReportVisualError('Gemini client is required for report visual')
 
     prompt = build_restyle_prompt(fact_pack, insight_text)
     last_model: Optional[str] = None
+    last_error: Optional[str] = None
     for attempt in range(2):
         try:
             with llm_operation_scope('monthly_report_visual'):
@@ -137,8 +179,8 @@ async def generate_report_visual(
                     reference_image_png=base_png,
                 )
                 last_model = model
-            ok = await validate_visual_numbers(fact_pack, png, gemini=gemini)
-            if ok:
+            missing = await find_missing_visual_amounts(fact_pack, png, gemini=gemini)
+            if missing == []:
                 logger.info(
                     'monthly_report visual llm ok model=%s attempt=%d',
                     model,
@@ -150,18 +192,20 @@ async def generate_report_visual(
                     model=model,
                     validation_ok=True,
                 )
+            last_error = 'validation_unavailable' if missing is None else f'missing_amounts={missing}'
             logger.warning(
-                'monthly_report visual validation failed model=%s attempt=%d',
+                'monthly_report visual validation failed model=%s attempt=%d %s',
                 model,
                 attempt,
+                last_error,
             )
-        except Exception:
+        except Exception as exc:
+            last_error = f'{type(exc).__name__}: {exc}'
             logger.exception('monthly_report visual generation failed attempt=%d', attempt)
 
-    logger.info('monthly_report visual falling back to base png model=%s', last_model)
-    return VisualResult(
-        png_bytes=base_png,
-        source='fallback',
-        model=None,
-        validation_ok=False,
+    logger.error(
+        'monthly_report visual failed; discarding report model=%s last_error=%s',
+        last_model,
+        last_error,
     )
+    raise ReportVisualError(last_error or 'visual generation failed')

@@ -12,10 +12,12 @@ from services.monthly_report_fact_pack import build_report_fact_pack
 from services.monthly_report_period import ReportPeriod
 from services.monthly_report_render import render_base_report_png
 from services.monthly_report_visual import (
+    ReportVisualError,
     VisualResult,
     amounts_found_in_text,
     build_restyle_prompt,
     generate_report_visual,
+    missing_amounts_in_text,
     validate_visual_numbers,
 )
 
@@ -80,8 +82,8 @@ async def test_generate_report_visual_llm_success():
     gemini = MagicMock()
     gemini.generate_or_restyle_image = AsyncMock(return_value=(base, 'gemini-3-pro-image'))
     with patch(
-        'services.monthly_report_visual.validate_visual_numbers',
-        AsyncMock(return_value=True),
+        'services.monthly_report_visual.find_missing_visual_amounts',
+        AsyncMock(return_value=[]),
     ):
         result = await generate_report_visual(
             fact_pack=pack,
@@ -96,23 +98,22 @@ async def test_generate_report_visual_llm_success():
 
 
 @pytest.mark.asyncio
-async def test_generate_report_visual_falls_back_when_api_fails():
+async def test_generate_report_visual_raises_when_api_fails():
     pack = _pack()
     base = render_base_report_png(pack, insight_text='ok')
     gemini = MagicMock()
     gemini.generate_or_restyle_image = AsyncMock(side_effect=RuntimeError('boom'))
-    result = await generate_report_visual(
-        fact_pack=pack,
-        base_png=base,
-        insight_text='ok',
-        gemini=gemini,
-    )
-    assert result.source == 'fallback'
-    assert result.png_bytes == base
+    with pytest.raises(ReportVisualError):
+        await generate_report_visual(
+            fact_pack=pack,
+            base_png=base,
+            insight_text='ok',
+            gemini=gemini,
+        )
 
 
 @pytest.mark.asyncio
-async def test_generate_report_visual_falls_back_when_validation_fails():
+async def test_generate_report_visual_raises_when_validation_fails():
     pack = _pack()
     base = render_base_report_png(pack, insight_text='ok')
     gemini = MagicMock()
@@ -120,15 +121,33 @@ async def test_generate_report_visual_falls_back_when_validation_fails():
         return_value=(b'\x89PNG' + b'x' * 40, 'gemini-3-pro-image')
     )
     with patch(
-        'services.monthly_report_visual.validate_visual_numbers',
-        AsyncMock(return_value=False),
+        'services.monthly_report_visual.find_missing_visual_amounts',
+        AsyncMock(return_value=[40000]),
     ):
-        result = await generate_report_visual(
+        with pytest.raises(ReportVisualError):
+            await generate_report_visual(
+                fact_pack=pack,
+                base_png=base,
+                insight_text='ok',
+                gemini=gemini,
+            )
+    assert gemini.generate_or_restyle_image.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_generate_report_visual_raises_without_gemini_client():
+    pack = _pack()
+    base = render_base_report_png(pack, insight_text='ok')
+    with pytest.raises(ReportVisualError):
+        await generate_report_visual(
             fact_pack=pack,
             base_png=base,
             insight_text='ok',
-            gemini=gemini,
+            gemini=None,
         )
-    assert result.source == 'fallback'
-    assert result.png_bytes == base
-    assert gemini.generate_or_restyle_image.await_count == 2
+
+
+def test_amounts_match_negative_remaining_by_absolute_value():
+    # Overspent: remaining is -5039 but the image shows 5,039 (sign not extracted).
+    assert amounts_found_in_text('605,039 600,000 5,039', [605039, 600000, -5039])
+    assert missing_amounts_in_text('605,039 600,000', [605039, 600000, -5039]) == [-5039]

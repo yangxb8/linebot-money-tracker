@@ -78,7 +78,7 @@ async def test_same_turn_ready_delivers_image():
         AsyncMock(return_value='Insight'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfake', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfake', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nfake',
@@ -233,6 +233,49 @@ async def test_failed_artifact_reenqueues():
 
 
 @pytest.mark.asyncio
+async def test_visual_failure_discards_report_without_fallback_image():
+    from services.monthly_report import run_monthly_report_prepare
+    from services.monthly_report_repository import get_artifact
+    from services.monthly_report_visual import ReportVisualError
+
+    period = _period()
+    art = upsert_preparing(
+        _tenant(), period, data_fingerprint='data-fp', style_fingerprint='style-fp'
+    )
+    with patch(
+        'services.monthly_report.build_budget_snapshot',
+        return_value={'has_any_budget': False, 'spending_total': 1000, 'categories': []},
+    ), patch(
+        'services.monthly_report.generate_insight_text',
+        AsyncMock(return_value='Insight'),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
+        return_value=b'\x89PNG\r\n\x1a\nbase',
+    ), patch(
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(side_effect=ReportVisualError('no image')),
+    ), patch(
+        'services.monthly_report.resolve_persona_for_tenant',
+        return_value=MagicMock(preset='judy_hopps', emoji_level=1, custom_text=''),
+    ):
+        result = await run_monthly_report_prepare(
+            tenant=_tenant(),
+            period=period,
+            artifact_id=art.id,
+            data_fp='data-fp',
+            style_fp='style-fp',
+            language='en',
+            gemini=MagicMock(),
+        )
+
+    assert result.status == 'failed'
+    assert result.error_code == 'visual_failed'
+    stored = get_artifact(_tenant(), period.period_start)
+    assert stored is not None and stored.status == 'failed'
+    assert not stored.storage_path
+
+
+@pytest.mark.asyncio
 async def test_fresh_preparing_does_not_reenqueue():
     period = _period()
     upsert_preparing(
@@ -349,7 +392,7 @@ async def test_fingerprint_stale_triggers_refresh():
         AsyncMock(return_value='Fresh'),
     ), patch(
         'services.monthly_report.generate_report_visual',
-        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfresh', source='fallback')),
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfresh', source='llm')),
     ), patch(
         'services.monthly_report.render_base_report_png',
         return_value=b'\x89PNG\r\n\x1a\nfresh',
