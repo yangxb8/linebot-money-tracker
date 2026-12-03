@@ -112,7 +112,8 @@ def upsert_usage_tier(line_user_id: str, usage_tier: str) -> LineUserProfile:
                 .maybe_single()
                 .execute()
             )
-            is_dev = bool((current.data or {}).get('is_developer')) if current.data else False
+            data = getattr(current, 'data', None) if current is not None else None
+            is_dev = bool((data or {}).get('is_developer')) if data else False
             client.table('line_user_profiles').upsert(
                 {
                     'line_user_id': line_user_id,

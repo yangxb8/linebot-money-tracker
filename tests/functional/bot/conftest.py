@@ -11,9 +11,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-# Must set before importing main (module initializes webhook clients at import).
-os.environ.setdefault("LINE_CHANNEL_SECRET", "test_secret")
-os.environ.setdefault("LINE_CHANNEL_ACCESS_TOKEN", "test_token")
+# Force test credentials before importing main (do not use setdefault — a loaded
+# .env / shell secret would leave the parser and post_signed HMAC out of sync).
+os.environ["LINE_CHANNEL_SECRET"] = "test_secret"
+os.environ["LINE_CHANNEL_ACCESS_TOKEN"] = "test_token"
 os.environ.setdefault("GEMINI_API_KEY", "test_gemini_key")
 
 from starlette.testclient import TestClient

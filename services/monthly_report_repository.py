@@ -44,6 +44,7 @@ class ArtifactRecord:
     snapshot_json: Optional[Dict[str, Any]]
     error_code: Optional[str]
     png_bytes: Optional[bytes] = None
+    updated_at: Optional[datetime] = None
 
 
 def compute_data_fingerprint(tenant: TenantContext, period: ReportPeriod) -> str:
@@ -111,7 +112,9 @@ def tip_already_shown(tenant: TenantContext, tip_period_start: date) -> bool:
             .maybe_single()
             .execute()
         )
-        return bool(response.data)
+        if response is None:
+            return False
+        return bool(getattr(response, 'data', None))
     except Exception:
         logger.exception('tip_already_shown failed')
         return False
@@ -154,7 +157,7 @@ def get_artifact(tenant: TenantContext, period_start: date) -> Optional[Artifact
             .maybe_single()
             .execute()
         )
-        if not response.data:
+        if response is None or not getattr(response, 'data', None):
             return None
         return _row_to_record(response.data)
     except Exception:
@@ -319,6 +322,23 @@ def signed_urls_for_artifact(artifact: ArtifactRecord) -> tuple[Optional[str], O
     return None, None, png
 
 
+def _parse_updated_at(value: Any) -> Optional[datetime]:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.endswith('Z'):
+            text = text[:-1] + '+00:00'
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return None
+
+
 def _row_to_record(row: Dict[str, Any], png: Optional[bytes] = None) -> ArtifactRecord:
     period_start = row['period_start']
     period_end = row['period_end']
@@ -343,6 +363,7 @@ def _row_to_record(row: Dict[str, Any], png: Optional[bytes] = None) -> Artifact
         snapshot_json=snapshot,
         error_code=row.get('error_code'),
         png_bytes=png,
+        updated_at=_parse_updated_at(row.get('updated_at')),
     )
 
 

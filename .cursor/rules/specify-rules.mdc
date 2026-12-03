@@ -5,16 +5,21 @@ alwaysApply: true
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan at
-`specs/024-developer-powers/plan.md` and the developer quickstart at
-`specs/024-developer-powers/quickstart.md`.
+`specs/025-async-report-worker/plan.md` and the developer quickstart at
+`specs/025-async-report-worker/quickstart.md`.
 
 Primary local dev workflow: `python local_run.py --text "..."` or
 `python local_run.py --image path/to/receipt.jpg` (requires GEMINI_API_KEY only;
 add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY to persist expenses and LLM usage metering).
 
+Async report worker (025): monthly-report prepare enqueues Cloud Tasks →
+`POST /internal/jobs/monthly-report-prepare` (OIDC); webhook polls ≤8s then
+ask-again. Local/tests use inline executor when Tasks env unset. After rollout,
+restore Cloud Run CPU throttling. See quickstart for queue env + smoke.
+
 Developer powers (024): Settings → Developer (seeded LINE users only; grant via SQL
 patch). Delete monthly reports for accessible ledgers; set own usage tier free/paid
-(`line_user_profiles`). See quickstart for SQL grant/revoke and API checks.
+(`line_user_profiles`). See `specs/024-developer-powers/quickstart.md`.
 
 Monthly report testing: `python local_run.py --text "monthly report"` (default =
 previous completed fiscal period; may print an image path or “preparing—ask again”).

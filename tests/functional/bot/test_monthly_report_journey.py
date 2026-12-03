@@ -18,7 +18,11 @@ from tests.functional.bot.helpers.webhook_events import text_message_event, webh
 
 
 @pytest.fixture(autouse=True)
-def _clear_store():
+def _clear_store(monkeypatch):
+    monkeypatch.setattr(
+        'services.monthly_report_repository.is_supabase_configured',
+        lambda: False,
+    )
     clear_memory_store()
     yield
     clear_memory_store()
@@ -150,27 +154,15 @@ async def test_monthly_report_group_ledger_period_default():
 @pytest.mark.functional
 @pytest.mark.asyncio
 async def test_preparing_then_deliver_journey():
+    """US1: slow enqueue/poll → preparing; worker/inline completion → ask-again delivers."""
     period = _period()
-    call_count = {'n': 0}
+    from services.monthly_report_jobs import EnqueueResult
 
-    async def prepare_side_effect(*_a, **_k):
-        call_count['n'] += 1
-        if call_count['n'] == 1:
-            import asyncio
-
-            await asyncio.sleep(10)
-        from services.monthly_report_repository import mark_ready
-
-        return mark_ready(
-            TenantContext.personal('U4af4980629'),
-            period,
-            artifact_id='art-j',
-            data_fingerprint='df',
-            style_fingerprint='sf',
-            insight_text='ready',
-            snapshot_json={'has_any_budget': False, 'spending_total': 1},
-            png_bytes=b'\x89PNG\r\n\x1a\ndeliver',
+    enqueue = AsyncMock(
+        return_value=EnqueueResult(
+            enqueued=True, coalesced=False, task_name='t-journey', mode='inline'
         )
+    )
 
     with patch(
         'services.monthly_report.resolve_report_period', return_value=period
@@ -182,14 +174,15 @@ async def test_preparing_then_deliver_journey():
         'services.monthly_report.resolve_persona_for_tenant',
         return_value=MagicMock(preset='judy_hopps', emoji_level=1, custom_text=''),
     ), patch(
-        'services.monthly_report._prepare_artifact', side_effect=prepare_side_effect
+        'services.monthly_report.enqueue_monthly_report_prepare', enqueue
     ), patch(
         'services.monthly_report.SAME_TURN_BUDGET_SECONDS', 0.05
     ), patch(
         'services.message_handler.maybe_new_period_tip', return_value=None
     ):
         first = await process_text_message('monthly report', MagicMock(), _ctx())
-        # Simulate ready artifact from background completion for second ask
+        enqueue.assert_awaited()
+        # Simulate durable worker/inline completion for second ask
         from services.monthly_report_repository import mark_ready
 
         mark_ready(
@@ -207,6 +200,41 @@ async def test_preparing_then_deliver_journey():
     assert first.image is None
     assert 'prepar' in first.text.lower() or '準備' in first.text
     assert second.image is not None
+
+
+@pytest.mark.functional
+@pytest.mark.asyncio
+async def test_instant_prepare_same_turn_delivers():
+    """US2: fast InlineExecutor completion within poll budget delivers same-turn."""
+    period = _period()
+    with patch(
+        'services.monthly_report.resolve_report_period', return_value=period
+    ), patch(
+        'services.monthly_report.compute_data_fingerprint', return_value='df'
+    ), patch(
+        'services.monthly_report.compute_style_fingerprint', return_value='sf'
+    ), patch(
+        'services.monthly_report.build_budget_snapshot',
+        return_value={'has_any_budget': False, 'spending_total': 0, 'categories': []},
+    ), patch(
+        'services.monthly_report.generate_insight_text',
+        AsyncMock(return_value='Fast'),
+    ), patch(
+        'services.monthly_report.generate_report_visual',
+        AsyncMock(return_value=VisualResult(png_bytes=b'\x89PNG\r\n\x1a\nfast', source='fallback')),
+    ), patch(
+        'services.monthly_report.render_base_report_png',
+        return_value=b'\x89PNG\r\n\x1a\nfast',
+    ), patch(
+        'services.monthly_report.resolve_persona_for_tenant',
+        return_value=MagicMock(preset='judy_hopps', emoji_level=1, custom_text=''),
+    ), patch(
+        'services.message_handler.maybe_new_period_tip', return_value=None
+    ):
+        reply = await process_text_message('monthly report', MagicMock(), _ctx())
+
+    assert reply.image is not None
+    assert reply.image.png_bytes == b'\x89PNG\r\n\x1a\nfast'
 
 
 @pytest.mark.functional
