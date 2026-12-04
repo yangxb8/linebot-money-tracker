@@ -6,7 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Request, FastAPI, HTTPException
+from fastapi import Header, Request, FastAPI, HTTPException
 
 from linebot.v3.webhook import WebhookParser
 from linebot.v3.messaging import (
@@ -148,6 +148,116 @@ app = FastAPI(lifespan=lifespan)
 _startup_missing = _init_webhook_state()
 if not _startup_missing:
     logger.debug('Webhook clients initialized at import time')
+
+
+@app.post('/internal/jobs/monthly-report-prepare')
+async def monthly_report_prepare_worker(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    x_report_worker_secret: Optional[str] = Header(default=None),
+):
+    """Cloud Tasks target: durable monthly-report preparation."""
+    from datetime import date as date_cls
+
+    from services.monthly_report import run_monthly_report_prepare
+    from services.monthly_report_jobs import JOB_TYPE_MONTHLY_REPORT_PREPARE
+    from services.monthly_report_period import ReportPeriod
+    from services.monthly_report_repository import get_artifact
+    from services.report_worker_auth import verify_worker_request
+    from services.tenant_context import TenantContext
+
+    verify_worker_request(
+        request,
+        authorization=authorization,
+        x_report_worker_secret=x_report_worker_secret,
+    )
+
+    try:
+        body = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail='invalid json') from exc
+
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail='invalid payload')
+
+    job_type = str(body.get('job_type') or '')
+    if job_type != JOB_TYPE_MONTHLY_REPORT_PREPARE:
+        raise HTTPException(status_code=400, detail='unknown job_type')
+
+    try:
+        artifact_id = str(body['artifact_id'])
+        tenant_type = str(body['tenant_type'])
+        tenant_id = str(body['tenant_id'])
+        period_start = date_cls.fromisoformat(str(body['period_start'])[:10])
+        period_end = date_cls.fromisoformat(str(body['period_end'])[:10])
+        data_fp = str(body.get('data_fingerprint') or '')
+        style_fp = str(body.get('style_fingerprint') or '')
+        language = str(body.get('language') or 'ja')
+        fiscal_start_day = int(body.get('fiscal_start_day') or 1)
+        period_label = str(body.get('period_label') or period_start.isoformat())
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail='invalid payload fields') from exc
+
+    task_name = request.headers.get('X-CloudTasks-TaskName') or ''
+    logger.info(
+        'monthly_report worker start artifact=%s task=%s tenant=%s:%s',
+        artifact_id,
+        task_name,
+        tenant_type,
+        tenant_id,
+    )
+
+    # Worker has no LINE sender; logged_by is only for attribution, not ledger key.
+    if tenant_type == 'group':
+        tenant = TenantContext.group(tenant_id, logged_by_line_user_id='')
+    elif tenant_type == 'room':
+        tenant = TenantContext.room(tenant_id, logged_by_line_user_id='')
+    else:
+        tenant = TenantContext.personal(tenant_id)
+
+    existing = get_artifact(tenant, period_start)
+    if existing is None:
+        logger.info('monthly_report worker noop_missing artifact=%s', artifact_id)
+        return {'status': 'noop_missing'}
+    if (
+        existing.status == 'ready'
+        and existing.data_fingerprint == data_fp
+        and existing.style_fingerprint == style_fp
+    ):
+        return {'status': 'already_ready'}
+
+    period = ReportPeriod(
+        period_start=period_start,
+        period_end=period_end,
+        fiscal_start_day=fiscal_start_day,
+        label=period_label,
+    )
+
+    try:
+        if gemini_client is None:
+            raise RuntimeError('gemini_client not initialized')
+        result = await run_monthly_report_prepare(
+            tenant=tenant,
+            period=period,
+            artifact_id=artifact_id,
+            data_fp=data_fp,
+            style_fp=style_fp,
+            language=language,
+            gemini=gemini_client,
+        )
+    except Exception:
+        logger.exception('monthly_report worker transient failure artifact=%s', artifact_id)
+        raise HTTPException(status_code=503, detail='transient prepare failure')
+
+    if result.status == 'ready':
+        logger.info('monthly_report worker ready artifact=%s', artifact_id)
+        return {'status': 'ready'}
+    logger.info(
+        'monthly_report worker failed artifact=%s error=%s',
+        artifact_id,
+        result.error_code,
+    )
+    return {'status': 'failed', 'error_code': result.error_code or 'prepare_failed'}
 
 
 async def _fetch_image_bytes(message_id: str) -> bytes:

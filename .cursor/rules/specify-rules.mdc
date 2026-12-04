@@ -5,22 +5,29 @@ alwaysApply: true
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan at
-`specs/024-developer-powers/plan.md` and the developer quickstart at
-`specs/024-developer-powers/quickstart.md`.
+`specs/025-async-report-worker/plan.md` and the developer quickstart at
+`specs/025-async-report-worker/quickstart.md`.
 
 Primary local dev workflow: `python local_run.py --text "..."` or
 `python local_run.py --image path/to/receipt.jpg` (requires GEMINI_API_KEY only;
 add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY to persist expenses and LLM usage metering).
 
+Async report worker (025): monthly-report prepare enqueues Cloud Tasks →
+`POST /internal/jobs/monthly-report-prepare` (OIDC); webhook polls ≤8s then
+ask-again. Local/tests use inline executor when Tasks env unset. After rollout,
+restore Cloud Run CPU throttling. See quickstart for queue env + smoke.
+
 Developer powers (024): Settings → Developer (seeded LINE users only; grant via SQL
 patch). Delete monthly reports for accessible ledgers; set own usage tier free/paid
-(`line_user_profiles`). See quickstart for SQL grant/revoke and API checks.
+(`line_user_profiles`). See `specs/024-developer-powers/quickstart.md`.
 
 Monthly report testing: `python local_run.py --text "monthly report"` (default =
 previous completed fiscal period; may print an image path or “preparing—ask again”).
 Visual redesign (023): scripted fact pack + CJK base PNG, then Gemini image restyle
-matched to bot persona; numbers must match the fact pack; fallback base PNG if image
-LLM/validation fails. New-period tip: first message after fiscal rollover should
+matched to bot persona; numbers must match the fact pack (compared by absolute value);
+NO fallback image — if image LLM/validation fails the artifact is marked `failed`
+(`visual_failed`) and the user simply asks again. The base PNG is only a reference
+input. New-period tip: first message after fiscal rollover should
 mention the report is available when asked (text only, once per conversation).
 
 Wish list bot testing: `python local_run.py --text "I want to buy headphones 15000 yen"`,

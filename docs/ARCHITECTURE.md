@@ -323,7 +323,9 @@ Image path is the same after image fetch + preprocess + Gemini vision (+ optiona
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant B as Bot
+  participant B as Bot webhook
+  participant Q as Cloud Tasks / Inline
+  participant W as Worker POST /internal/jobs/...
   participant DB as Supabase
   participant S as Storage monthly-reports
 
@@ -333,20 +335,29 @@ sequenceDiagram
   alt ready and fingerprints match
     B->>S: signed URL (or harness local PNG)
     B->>U: caption TextMessage + ImageMessage
-  else preparing in flight
-    B->>U: in-progress / ask-again text
-  else missing or stale fingerprint
+  else preparing fresh (not stale)
+    B->>U: in-progress text (no re-enqueue)
+  else missing, failed, fingerprint stale, or preparing stale (~90s)
     B->>DB: upsert preparing
-    B->>B: snapshot → fact pack → insight → CJK base PNG → Gemini image restyle (~8s same-turn; ask-again if slow)
-    B->>S: upload PNG (LLM visual or base fallback)
-    B->>DB: mark ready (snapshot_json + fact_pack/visual provenance, insight_text, fingerprints)
+    B->>Q: enqueue monthly_report_prepare (idempotent task name)
+    B->>DB: poll artifact ≤ ~8s
     alt ready within budget
+      B->>S: signed URL
       B->>U: caption + ImageMessage
-    else still running
-      B->>U: preparing—ask again (background continues)
+    else still preparing
+      B->>U: preparing—ask again (no LINE push on complete)
     end
+    Q->>W: OIDC (or shared-secret local)
+    W->>W: snapshot → fact pack → insight → CJK base PNG → Gemini restyle
+    W->>S: upload PNG
+    W->>DB: mark ready or failed
   end
+  U->>B: ask again (if needed)
+  B->>DB: load ready artifact
+  B->>U: caption + ImageMessage
 ```
+
+Prepare is durable via Cloud Tasks in production (`REPORT_WORKER_URL` + OIDC); local/tests use `InlineExecutor` when Tasks env is unset. Stale `preparing` rows (`updated_at` older than ~90s) restart on the next ask. No unsolicited push when the worker finishes.
 
 New fiscal period tip: on the first non-report message of a conversation for the current period, append text-only `monthly_report_tip` once (group/room: once for the shared ledger). Tip does not start prepare.
 
@@ -414,7 +425,7 @@ flowchart TD
 | **Pace-ahead opt-in per category** | Overspend always shown (LINE + web). “Spending too fast” only when `category_nodes.pace_warning_enabled` is on (default off) — LINE bot replies and web dashboard/budget badges. Total budget has no pace-ahead toggle — overspend only. |
 | **Wish list ≠ expense until execute/confirm** | Intent to buy is a separate lifecycle; budget impact is hypothetical until purchase. |
 | **Monthly report = lazy artifact + LINE image** | Reports are prepared on ask (not cron), fingerprinted for refresh, stored in private Storage, and delivered as caption + `ImageMessage` (signed URL). Same-turn wait ~8s then ask-again; tip is text-only and does not prepare. |
-| **Monthly report numbers scripted; visual LLM** | A localized Fact Pack owns whole-yen amounts and labels. Pillow renders a CJK-capable base PNG; Gemini native image models (`gemini-3-pro-image` first) restyle for persona. Validate digits or fall back to the base PNG—never invent totals. |
+| **Monthly report numbers scripted; visual LLM** | A localized Fact Pack owns whole-yen amounts and labels. Pillow renders a CJK-capable base PNG; Gemini native image models (`gemini-3-pro-image` first) restyle for persona. Validate digits (absolute values) after restyle; on API/validation failure the artifact is marked `failed` and discarded—no fallback image—so the user can ask again. Never invent totals. |
 | **Persona/i18n via settings + contextvars** | Web configures behavior; bot resolves effective settings (shared ledger → personal fallback → defaults) and scopes persona for the request. |
 | **Metered Gemini wrapper** | Quotas and pooling live next to the LLM client so every call path is covered. Effective limits come from `line_user_profiles.usage_tier` (`free`/`paid`); paid is ops/testing, not App Store billing. |
 | **Developer mark is DB-patch only** | `is_developer` is never grantable in UI. Seeded once for known LINE users; new users default non-developer. Developer Settings can delete accessible monthly reports and set **own** tier only. |
@@ -445,11 +456,14 @@ flowchart TD
 
 | Component | Host | Notes |
 | --------- | ---- | ----- |
-| Bot | Cloud Run (Docker) | Unauthenticated HTTPS endpoint; auth is LINE signature |
+| Bot | Cloud Run (Docker) | Public HTTPS for LINE `/callback` (signature auth). Internal worker `POST /internal/jobs/monthly-report-prepare` requires OIDC (Cloud Tasks) or optional shared secret for local |
+| Cloud Tasks | GCP queue | Durable monthly-report prepare; enqueue from webhook, HTTP target = bot worker URL |
 | Web | Vercel (`web/` as project root) | Needs public Supabase URL/anon key + server secrets |
 | DB | Supabase project `household` | Migrations applied via Supabase; do not ad-hoc-edit production without migrations |
 
-Env contracts: root `.env.example`, `web/.env.example`, and `specs/003-local-dev-setup/contracts/environment-variables.md`.
+Env contracts: root `.env.example` (includes `CLOUD_TASKS_*`, `REPORT_WORKER_URL`, `WORKER_OIDC_AUDIENCE`, optional `REPORT_WORKER_SHARED_SECRET`), `web/.env.example`, `specs/003-local-dev-setup/contracts/environment-variables.md`, and `specs/025-async-report-worker/quickstart.md`.
+
+After the async worker is verified in production, restore Cloud Run **CPU throttling** (request-only CPU). Always-allocated CPU was an interim workaround so shielded in-process prepares could finish after the webhook returned; Tasks + worker replace that need.
 
 ### 7.3 LLM and reliability boundaries
 

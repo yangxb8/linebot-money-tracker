@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from services import line_user_profile_repository as profiles
 
@@ -17,7 +18,11 @@ class TestLineUserProfileRepository(unittest.TestCase):
         self.assertFalse(profiles.is_developer('U-missing'))
         self.assertEqual(profiles.get_usage_tier('U-missing'), 'free')
 
-    def test_memory_profile_and_tier_upsert(self):
+    @patch(
+        'services.line_user_profile_repository.is_supabase_configured',
+        return_value=False,
+    )
+    def test_memory_profile_and_tier_upsert(self, _supabase_off):
         profiles.set_memory_profile('U1', is_developer=True, usage_tier='free')
         self.assertTrue(profiles.is_developer('U1'))
         updated = profiles.upsert_usage_tier('U1', 'paid')

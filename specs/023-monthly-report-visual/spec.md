@@ -63,7 +63,7 @@ Before any visual is produced, a script computes the authoritative numbers for t
 
 1. **Given** known period totals and budgets, **When** the report is prepared, **Then** the fact pack’s spent/limit/remaining values match ledger math for that period.
 2. **Given** a successful LLM visual, **When** a reviewer checks key figures on the image (total spent, total limit, highlighted category amounts), **Then** each matches the fact pack with no invented or rounded-away material differences for whole-yen amounts.
-3. **Given** the LLM visual path fails or fails number validation, **When** the system still delivers a report, **Then** the fallback image shows the same fact-pack numbers (readable, localized) rather than omitting the report or showing wrong amounts.
+3. **Given** the LLM visual path fails or fails number validation, **When** the system cannot produce a validated LLM image, **Then** (superseded by 025) the report is discarded—no fallback image—and the user can ask for a new one.
 4. **Given** expenses or budgets change after a ready report, **When** the user asks again, **Then** a refreshed fact pack drives the new image (existing fingerprint/refresh behavior).
 
 ---
