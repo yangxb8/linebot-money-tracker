@@ -151,3 +151,70 @@ def test_amounts_match_negative_remaining_by_absolute_value():
     # Overspent: remaining is -5039 but the image shows 5,039 (sign not extracted).
     assert amounts_found_in_text('605,039 600,000 5,039', [605039, 600000, -5039])
     assert missing_amounts_in_text('605,039 600,000', [605039, 600000, -5039]) == [-5039]
+
+
+@pytest.mark.asyncio
+async def test_generate_report_visual_converts_jpeg_llm_output_to_png():
+    """Gemini may return JPEG; normalize to PNG before validate/store."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    pack = _pack()
+    base = render_base_report_png(pack, insight_text='ok')
+    jpeg_buf = BytesIO()
+    Image.new('RGB', (32, 32), color=(20, 40, 60)).save(jpeg_buf, format='JPEG')
+    jpeg_bytes = jpeg_buf.getvalue()
+    assert jpeg_bytes.startswith(b'\xff\xd8\xff')
+
+    gemini = MagicMock()
+    gemini.generate_or_restyle_image = AsyncMock(
+        return_value=(jpeg_bytes, 'gemini-3-pro-image')
+    )
+    gemini.generate_reply_with_image = AsyncMock(
+        return_value='90000 100000 10000 40000 30000'
+    )
+
+    result = await generate_report_visual(
+        fact_pack=pack,
+        base_png=base,
+        insight_text='ok',
+        gemini=gemini,
+    )
+    assert result.source == 'llm'
+    assert result.png_bytes.startswith(b'\x89PNG')
+    gemini.generate_reply_with_image.assert_awaited()
+    _, kwargs = gemini.generate_reply_with_image.await_args
+    assert kwargs.get('mime_type') == 'image/png'
+
+
+@pytest.mark.asyncio
+async def test_find_missing_visual_amounts_accepts_jpeg_without_conversion():
+    from io import BytesIO
+
+    from PIL import Image
+
+    from services.monthly_report_visual import find_missing_visual_amounts
+
+    pack = _pack()
+    jpeg_buf = BytesIO()
+    Image.new('RGB', (16, 16), color=(1, 2, 3)).save(jpeg_buf, format='JPEG')
+    jpeg_bytes = jpeg_buf.getvalue()
+
+    gemini = MagicMock()
+    gemini.generate_reply_with_image = AsyncMock(
+        return_value='90000 100000 10000 40000 30000'
+    )
+    missing = await find_missing_visual_amounts(pack, jpeg_bytes, gemini=gemini)
+    assert missing == []
+    _, kwargs = gemini.generate_reply_with_image.await_args
+    assert kwargs.get('mime_type') == 'image/jpeg'
+
+
+@pytest.mark.asyncio
+async def test_find_missing_visual_amounts_rejects_unrecognized_bytes():
+    from services.monthly_report_visual import find_missing_visual_amounts
+
+    pack = _pack()
+    missing = await find_missing_visual_amounts(pack, b'not-an-image', gemini=MagicMock())
+    assert missing is None
