@@ -246,12 +246,26 @@ async def monthly_report_prepare_worker(
             gemini=gemini_client,
         )
     except Exception:
-        logger.exception('monthly_report worker transient failure artifact=%s', artifact_id)
-        raise HTTPException(status_code=503, detail='transient prepare failure')
+        # Never leave the artifact stuck in `preparing` after a hard failure.
+        # Return 200 failed so Cloud Tasks does not keep retrying a dead job while
+        # the user is told "generating"; they can ask again for a fresh enqueue.
+        logger.exception('monthly_report worker failure artifact=%s; clearing status', artifact_id)
+        from services.monthly_report_repository import mark_failed as _mark_failed
+
+        _mark_failed(
+            tenant,
+            period,
+            artifact_id=artifact_id,
+            data_fingerprint=data_fp,
+            style_fingerprint=style_fp,
+            error_code='prepare_failed',
+        )
+        return {'status': 'failed', 'error_code': 'prepare_failed'}
 
     if result.status == 'ready':
         logger.info('monthly_report worker ready artifact=%s', artifact_id)
         return {'status': 'ready'}
+    # Soft/hard prepare failures already persist status=failed inside the pipeline.
     logger.info(
         'monthly_report worker failed artifact=%s error=%s',
         artifact_id,
