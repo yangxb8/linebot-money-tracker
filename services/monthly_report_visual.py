@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Sequence, Set
 
 from services.gemini_client import GeminiClient
+from services.image_utils import detect_image_mime, ensure_png_bytes
 from services.monthly_report_fact_pack import ReportFactPack
 from services.usage_metering import llm_operation_scope
 
@@ -99,7 +100,13 @@ async def find_missing_visual_amounts(
     ``[]`` means every key amount was found.
     """
     expected = fact_pack.key_amounts()
-    if not png_bytes or not png_bytes.startswith(b'\x89PNG'):
+    mime = detect_image_mime(png_bytes or b'')
+    if not png_bytes or mime is None:
+        logger.warning(
+            'visual validation skipped; unrecognized image bytes=%s magic=%s',
+            len(png_bytes or b''),
+            (png_bytes or b'')[:8].hex() if png_bytes else 'empty',
+        )
         return None
     if extract_text is not None:
         text = extract_text()
@@ -119,7 +126,7 @@ async def find_missing_visual_amounts(
     )
     try:
         with llm_operation_scope('monthly_report_visual_validate'):
-            text = await gemini.generate_reply_with_image(prompt, png_bytes, mime_type='image/png')
+            text = await gemini.generate_reply_with_image(prompt, png_bytes, mime_type=mime)
         return missing_amounts_in_text(text or '', expected)
     except Exception:
         logger.exception('visual number validation failed')
@@ -174,11 +181,31 @@ async def generate_report_visual(
                         '\nSTRICT RETRY: Do not change any digit or currency amount. '
                         'Preserve all labels character-for-character from the reference.'
                     )
-                png, model = await gemini.generate_or_restyle_image(
+                raw_image, model = await gemini.generate_or_restyle_image(
                     prompt=strict,
                     reference_image_png=base_png,
                 )
                 last_model = model
+                raw_mime = detect_image_mime(raw_image)
+                logger.info(
+                    'monthly_report visual llm image model=%s attempt=%d bytes=%s mime=%s',
+                    model,
+                    attempt,
+                    len(raw_image or b''),
+                    raw_mime or 'unknown',
+                )
+                try:
+                    png = ensure_png_bytes(raw_image)
+                except Exception as convert_exc:
+                    last_error = f'image_convert_failed: {convert_exc}'
+                    logger.warning(
+                        'monthly_report visual convert failed model=%s attempt=%d mime=%s: %s',
+                        model,
+                        attempt,
+                        raw_mime or 'unknown',
+                        convert_exc,
+                    )
+                    continue
             missing = await find_missing_visual_amounts(fact_pack, png, gemini=gemini)
             if missing == []:
                 logger.info(

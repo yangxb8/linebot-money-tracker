@@ -118,6 +118,40 @@ def test_worker_hard_failure_returns_200_failed(worker_client, monkeypatch):
     assert body.get('error_code') == 'prepare_failed'
 
 
+def test_worker_exception_clears_preparing_status(worker_client, monkeypatch):
+    from services.monthly_report_repository import get_artifact
+
+    tenant = TenantContext.personal('U-worker')
+    period = ReportPeriod(
+        period_start=date(2026, 10, 1),
+        period_end=date(2026, 10, 31),
+        fiscal_start_day=1,
+        label='Oct 2026',
+    )
+    art = upsert_preparing(tenant, period, data_fingerprint='df', style_fingerprint='sf')
+    assert art.status == 'preparing'
+
+    monkeypatch.setattr(main, 'gemini_client', MagicMock())
+    with patch(
+        'services.monthly_report.run_monthly_report_prepare',
+        AsyncMock(side_effect=RuntimeError('boom')),
+    ):
+        resp = worker_client.post(
+            '/internal/jobs/monthly-report-prepare',
+            json=_payload(artifact_id=art.id),
+            headers={'X-Report-Worker-Secret': 'test-worker-secret'},
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body['status'] == 'failed'
+    assert body.get('error_code') == 'prepare_failed'
+    stored = get_artifact(tenant, period.period_start)
+    assert stored is not None
+    assert stored.status == 'failed'
+    assert stored.error_code == 'prepare_failed'
+
+
 def test_worker_already_ready(worker_client, monkeypatch):
     from services.monthly_report_repository import mark_ready
 

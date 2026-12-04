@@ -132,14 +132,31 @@ async def handle_monthly_report_ask(
     ):
         return _delivery_reply(language, resolved, existing)
 
+    # Failed artifacts are cleared by starting a fresh prepare — never leave the
+    # user stuck on "generating" after a prior generation failure.
+    if existing and existing.status == 'failed':
+        logger.info(
+            'monthly_report prior failed id=%s error=%s; clearing and retrying',
+            existing.id,
+            existing.error_code,
+        )
+
     if existing and existing.status == 'preparing' and not _is_preparing_stale(existing):
         return BotReply(text=t(language, 'monthly_report_in_progress'))
 
     if existing and existing.status == 'preparing' and _is_preparing_stale(existing):
         logger.warning(
-            'monthly_report stale preparing id=%s updated_at=%s; restarting',
+            'monthly_report stale preparing id=%s updated_at=%s; marking failed then restarting',
             existing.id,
             existing.updated_at,
+        )
+        mark_failed(
+            tenant,
+            resolved,
+            artifact_id=existing.id,
+            data_fingerprint=existing.data_fingerprint or data_fp,
+            style_fingerprint=existing.style_fingerprint or style_fp,
+            error_code='prepare_stale',
         )
 
     artifact = upsert_preparing(
